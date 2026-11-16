@@ -78,6 +78,25 @@ describe('fixture plays back verbatim', () => {
   });
 });
 
+describe('tag-only staging line', () => {
+  it('a staged scene that starts with a conditional yields an empty-text line carrying the tags', () => {
+    const md = `# 제9장\n\n## [9-1] 가\n\n### [조건: K07 보유]\n\n보유 문단.\n\n### (공통)\n\n공통 문단.\n`;
+    const ink = emitChapter(parseChapter(md, 't.md'), { file: 't.md', staging: { '9-1': { bg: 'room_a', cam: 'wide' } } });
+    const f = new Map([
+      ['globals.ink', emitGlobals()],
+      ['t.ink', ink],
+      ['main.ink', 'INCLUDE globals.ink\n-> s9_1\nINCLUDE t.ink\n'],
+    ]);
+    for (const K07 of [true, false]) {
+      const story = new Story(compileInk(f).json);
+      story.variablesState['K07'] = K07;
+      expect(story.Continue()).toBe('\n');
+      expect(story.currentTags).toEqual(['bg:room_a', 'cam:wide']);
+      expect(story.Continue()).toBe(K07 ? '보유 문단.\n' : '공통 문단.\n');
+    }
+  });
+});
+
 describe.skipIf(!existsSync(scriptDir))('real chapters', () => {
   let json = '';
   let warnings: string[] = [];

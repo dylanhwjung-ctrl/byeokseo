@@ -194,6 +194,14 @@ describe('inline choice bodies (3-6 style)', () => {
     expect(ink.match(/^\s*\* /gm)).toHaveLength(3);
     expect(ink.match(/^\s*-\s*$/gm)).toHaveLength(1);
   });
+  it('keeps a conditional section that starts on the terminating heading (regression)', () => {
+    const md2 = `${HEAD}## [9-1] 가\n\n▶ **여쭌다**\n\n여쭈었다.\n\n▶ **계속한다**\n\n계속했다.\n\n### [조건: K07 보유]\n\n보유 문단.\n\n### (합류)\n\n합류했다.\n`;
+    const sc = prepareChapter(parseChapter(md2, 't.md'), md2, { file: 't.md' });
+    expect(sc[0].blocks.map((b) => b.kind)).toEqual(['choiceList', 'choiceBranch', 'choiceBranch', 'conditional', 'narration']);
+    const ink = emitChapter(sc, { file: 't.md' });
+    expect(ink).toMatch(/\{ K07:\n\s*-> c3 ->/);
+    expect(ink).toContain('보유 문단.');
+  });
 });
 
 describe('structure patches', () => {

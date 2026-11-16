@@ -116,7 +116,8 @@ function mergeInlineChoices(list: Block[], sourceLines: string[], where: string)
     while (h < sourceLines.length && !HEADING_RE.test(sourceLines[h])) h++;
     if (h >= sourceLines.length) throw new StructurePatchError(`${where}:${last.choice.line}: inline choice bodies are not terminated by a heading`);
     const end = h + 1; // heading line number (1-based)
-    const rest = last.body.filter((x) => lineOf(x) > end);
+    // a block on the heading line itself (e.g. a `### [조건: …]` section) belongs after the run
+    const rest = last.body.filter((x) => lineOf(x) >= end);
     last.body = last.body.filter((x) => lineOf(x) < end);
     out.push({ kind: 'choiceList', choices: run.map((r) => r.choice) });
     for (const r of run) out.push({ kind: 'choiceBranch', choiceText: r.choice.text, body: r.body, line: r.choice.line });

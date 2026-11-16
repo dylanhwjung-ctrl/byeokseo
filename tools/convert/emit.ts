@@ -183,7 +183,9 @@ function applyStaging(ctx: SceneCtx, top: Node[], staging: StagingMap | undefine
   if (sceneTags.length) {
     const first = top[0];
     if (first?.t === 'line') first.line.tags.push(...sceneTags);
-    else top.unshift({ t: 'line', line: { text: '', tags: sceneTags } }); // tag-only line: attaches to the next output line
+    // Tag-only line. inkjs turns it into an empty-text line that carries the tags.
+    // The runtime treats that line as a staging-only event and shows no visible line.
+    else top.unshift({ t: 'line', line: { text: '', tags: sceneTags } });
   }
   for (const a of s.at ?? []) {
     const hit = ctx.lines.find((l) => l.text.includes(a.match));
