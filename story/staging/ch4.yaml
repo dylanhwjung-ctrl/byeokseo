@@ -1,0 +1,16 @@
+# 4장 연출: 장면 ID → 배경(bg) · 카메라(cam) · 조명(light) · 효과음(sfx).
+# 장면 단위 키는 장면 첫 줄에 태그로 붙는다.
+# at: 의 match 는 원문 문장의 일부다. 그 문구를 "포함하는" 첫 줄(원문 순서)에 태그가 붙는다.
+# 찾지 못하면 npm run convert 가 장면 ID와 문구를 알리며 실패한다.
+4-6:
+  bg: corridor_night
+  cam: corridor_entry
+  light: night_lantern
+  at:
+    - match: "회랑 한가운데, 처마 등롱 바로 아래에서"
+      cam: corridor_center_two_shot
+4-8:
+  at:
+    - match: "무관하니까 쓰는 걸세"
+      cam: jeong_closeup
+      sfx: wind_gust

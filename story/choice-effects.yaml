@@ -1,0 +1,10 @@
+# 선택지 효과: <장면 ID> → <선택지 원문 그대로> → Ink 대입문 목록.
+# 장면이나 선택지를 찾지 못하면 npm run convert 가 실패한다. 변수는 globals.ink(INK_VARIABLES)에 있어야 한다.
+1-5:
+  '"어찌 저를 부르셨습니까?"': [asked_why = true]
+2-6:
+  되묻는다: [ch2_asked_back = true]
+4-5:
+  가설 ① (사전 설계)을 수첩에 적는다: [ch4_hypothesis = "preplanned"]
+  가설 ② (사후 활용)를 수첩에 적는다: [ch4_hypothesis = "opportunistic"]
+  적지 않는다: [ch4_hypothesis = "none"]
