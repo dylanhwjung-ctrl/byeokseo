@@ -349,7 +349,9 @@ export interface EnterOptions {
 /**
  * Black (0.6 s) → the card lines one at a time → black → the moment, walking at its spawn. The
  * moment is built during the card (`World.pushLocation`, the present stays alive underneath).
- * Inside, walking into the edge of `t.bounds` (held for `exitDwell`) or Esc calls `onLeave`.
+ * Inside, walking into the edge of `t.bounds` (held for `exitDwell`), Esc, or the pointer lock
+ * being released (the browser's own Esc) calls `onLeave`. If the activation is abandoned while
+ * the card runs (`abandonTableau`), nothing more is installed.
  */
 export async function enterTableau(world: World, t: TableauModule, present: PresentState, opts: EnterOptions = {}): Promise<void> {
   if (ACTIVE.has(world)) throw new Error('enterTableau: a moment is already open');
@@ -358,19 +360,30 @@ export async function enterTableau(world: World, t: TableauModule, present: Pres
   const a: Active = { t, screen, present, prevMode: world.inputMode, state: 'entering', dwell: 0, off: null };
   ACTIVE.set(world, a);
   const leave = opts.onLeave ?? (() => void exitTableau(world));
+  /** False once the activation was abandoned (world disposed, chapter gone) while awaiting. */
+  const current = () => {
+    if (ACTIVE.get(world) === a && a.state === 'entering') return true;
+    screen.reveal(); // abandoned: no black card left over whatever comes next
+    return false;
+  };
   world.setInputMode('inspect');
   let pushed = false;
   try {
     await screen.black(TABLEAU.blackIn);
+    if (!current()) return;
     world.pushLocation(t);
     pushed = true;
     world.fp.restore({ ...world.fp.snapshot(), pitch: t.spawnPitch });
     await screen.card(t.card);
+    if (!current()) return;
     await screen.black(TABLEAU.blackMid);
+    if (!current()) return;
   } catch (err) {
-    if (pushed) world.popLocation(present.fp);
-    world.setInputMode(a.prevMode);
-    ACTIVE.delete(world);
+    if (ACTIVE.get(world) === a) {
+      if (pushed) world.popLocation(present.fp);
+      world.setInputMode(a.prevMode);
+      ACTIVE.delete(world);
+    }
     screen.reveal();
     throw err;
   }
@@ -392,16 +405,37 @@ export async function enterTableau(world: World, t: TableauModule, present: Pres
   };
   const doc = world.canvas?.ownerDocument ?? (typeof document !== 'undefined' ? document : null);
   const win = doc?.defaultView ?? null;
-  if (win) {
+  if (doc && win) {
+    /** Still this world's open moment; if the world moved on (disposed), forget it. */
+    const live = () => {
+      if (a.state !== 'inside') return false;
+      if (world.location !== t) {
+        abandonTableau(world);
+        return false;
+      }
+      return true;
+    };
     const onKey = (ev: Event) => {
       const e = ev as KeyboardEvent;
-      if (e.code !== 'Escape' || e.repeat || a.state !== 'inside' || isTypingTarget(e.target)) return;
-      if (world.location !== t) return abandonTableau(world); // the world moved on (disposed)
+      if (e.code !== 'Escape' || e.repeat || isTypingTarget(e.target) || !live()) return;
       e.preventDefault();
       leave();
     };
+    // Esc under pointer lock is taken by the browser to release the pointer (no keydown): a
+    // release while inside (with the page still focused, so not an alt-tab) is the same request.
+    let wasLocked = world.fp.locked;
+    const onLock = () => {
+      const locked = world.fp.locked;
+      const released = wasLocked && !locked;
+      wasLocked = locked;
+      if (released && (doc.hasFocus?.() ?? true) && live()) leave();
+    };
     win.addEventListener('keydown', onKey);
-    a.off = () => win.removeEventListener('keydown', onKey);
+    doc.addEventListener('pointerlockchange', onLock);
+    a.off = () => {
+      win.removeEventListener('keydown', onKey);
+      doc.removeEventListener('pointerlockchange', onLock);
+    };
   }
 }
 

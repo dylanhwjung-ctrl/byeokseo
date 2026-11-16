@@ -30,6 +30,13 @@ export const T2 = {
    */
   letter: { x: 0.2, z: -0.56, turn: Math.PI / 2 },
   spawn: { x: 0.3, z: 0.95, pitch: -0.42 },
+  /**
+   * The paper's end with the date (K07), propped at the desk's front lip and leaning back so it
+   * faces the room: 九月十二日 in one column, large enough to read at 360 px from where one stands
+   * by the desk (tests: ≥ 8 px a glyph). `lean` is from upright, radians. Without K07 the same spot
+   * is fog.
+   */
+  slip: { x: -0.15, w: 0.11, h: 0.4, lean: 1.08, text: '九月十二日' },
 } as const;
 
 const G = {
@@ -44,6 +51,46 @@ const G = {
 
 function lambert(grey: number, double = false): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color: new THREE.Color(grey, grey, grey), side: double ? THREE.DoubleSide : THREE.FrontSide });
+}
+
+/** The paper end's face: the date in one column, the body's hand at a size meant to be read. */
+function slipTexture(withDate: boolean, draw: boolean): THREE.Texture {
+  if (!draw || typeof document === 'undefined') return createInkTexture({ draw: false });
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = Math.round((160 * T2.slip.h) / T2.slip.w);
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  // No mipmaps: averaged-down strokes turn grey and dither apart; sampled sharp they stay ink.
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  if (!ctx) return texture;
+  const paint = () => {
+    ctx.fillStyle = LETTER_INK.paper;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (withDate) {
+      const chars = [...T2.slip.text];
+      const pitch = canvas.height / (chars.length + 0.5);
+      const em = Math.round(pitch * 0.82);
+      ctx.fillStyle = ctx.strokeStyle = LETTER_INK.bodyInk;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${em}px 'Noto Serif KR', serif`;
+      // A heavy brush: at ~12 px a glyph, hairline strokes would dither away.
+      ctx.lineWidth = em * 0.1;
+      ctx.lineJoin = 'round';
+      chars.forEach((ch, i) => {
+        ctx.fillText(ch, canvas.width / 2, pitch * (i + 0.75));
+        ctx.strokeText(ch, canvas.width / 2, pitch * (i + 0.75));
+      });
+    }
+    texture.needsUpdate = true;
+  };
+  paint();
+  const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+  fonts?.load(`700 64px 'Noto Serif KR'`, T2.slip.text).then(paint).catch(() => {});
+  return texture;
 }
 
 /** The letter's front for this moment: the original's ink; the date column blank unless K07 was copied. */
@@ -110,6 +157,27 @@ export function createT2(ctx: TableauContext): TableauModule {
     dateFog.name = 'dateFog';
     dateSpot.getWorldPosition(dateFog.position);
     dateFog.rotation.y = letter.turn;
+  }
+
+  // The paper's end at the desk's lip, leaning back to face the room.
+  const slip = new THREE.Group();
+  slip.name = 'dateSlipGroup';
+  slip.position.set(T2.slip.x, top + 0.004, desk.z + desk.d / 2 - 0.02);
+  slip.rotation.x = -T2.slip.lean;
+  const slipGeo = new THREE.PlaneGeometry(T2.slip.w, T2.slip.h);
+  slipGeo.translate(0, T2.slip.h / 2, 0);
+  // Unlit: the paper end stays clean paper and its ink solid, whatever the light (it is what the
+  // trace says plainly).
+  const slipMesh = new THREE.Mesh(slipGeo, new THREE.MeshBasicMaterial({ map: slipTexture(withDate, ctx.drawInk !== false), side: THREE.DoubleSide }));
+  slipMesh.name = 'dateSlip';
+  slipMesh.userData.date = withDate ? T2.slip.text : null;
+  slip.add(slipMesh);
+  slip.updateMatrixWorld(true);
+  const slipFog = withDate ? null : fogPuff([0.09, 0.07, 0.22], T2.unknownTone, 0.96, 23);
+  if (slipFog) {
+    slipFog.name = 'dateSlipFog';
+    slipMesh.localToWorld(slipFog.position.set(0, T2.slip.h / 2, 0));
+    slipFog.rotation.x = -T2.slip.lean;
   }
 
   // The brush in his right hand, its tip down on the strike line.
@@ -193,7 +261,9 @@ export function createT2(ctx: TableauContext): TableauModule {
       root.add(cushion);
 
       root.add(letterGroup, brush, writer.figure.root);
+      root.add(slip);
       if (dateFog) root.add(dateFog);
+      if (slipFog) root.add(slipFog);
       // The rest of the room is not in the evidence: fog close around, thick.
       root.add(fogRing(T2.bounds, T2.fogTone, { height: 3.2, seed: 31 }));
 

@@ -17,6 +17,8 @@ import { availableTableaux, type TableauId } from '../../src/game/notebook/noteb
 import { markDef } from '../../src/game/inspect/letterContent';
 import type { MarkId } from '../../src/game/inspect/marks';
 import { createTableau } from '../../src/game/tableau/moments';
+import { T2 } from '../../src/game/tableau/t2Study';
+import { abandonTableau } from '../../src/game/tableau/tableau';
 import {
   TABLEAU,
   activeTableau,
@@ -113,6 +115,46 @@ describe('moments: what they are', () => {
     expect(fog.position.distanceTo(spot)).toBeLessThan(0.01);
     // Only T2 has a date.
     for (const id of ['T1', 'T3'] as const) expect(createTableau(id, ctx(['K01', 'K07', 'K08', 'K04'])).date).toBeNull();
+  });
+
+  it('T2 with K07: 九月十二日 on the paper end at the desk lip, ≥ 8 px a glyph at 360 px from where one stands', () => {
+    const { t, scene } = built('T2', ctx(['K04', 'K07', 'K01', 'K08']));
+    const slip = scene.getObjectByName('dateSlip') as THREE.Mesh;
+    expect(slip.userData.date).toBe('九月十二日');
+    expect(scene.getObjectByName('dateSlipFog')).toBeUndefined();
+    scene.updateMatrixWorld(true);
+    const n = [...T2.slip.text].length;
+    const glyph = (T2.slip.h / (n + 0.5)) * 0.82;
+    // The middle glyph's top and bottom on the slip (its local y runs up the slip).
+    const mid = T2.slip.h / 2;
+    const a = slip.localToWorld(new THREE.Vector3(0, mid - glyph / 2, 0));
+    const b = slip.localToWorld(new THREE.Vector3(0, mid + glyph / 2, 0));
+    const centre = slip.localToWorld(new THREE.Vector3(0, mid, 0));
+    const px = (eye: THREE.Vector3) => {
+      const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 60);
+      cam.position.copy(eye);
+      cam.lookAt(centre);
+      cam.updateMatrixWorld(true);
+      const pa = a.clone().project(cam);
+      const pb = b.clone().project(cam);
+      return (Math.hypot(pa.x - pb.x, (pa.y - pb.y) * (9 / 16)) / 2) * 360 * (16 / 9);
+    };
+    // Standing by the desk (0.8 m in front of the lip), and at the moment's entry.
+    const lipZ = T2.desk.z + T2.desk.d / 2;
+    expect(px(new THREE.Vector3(T2.slip.x, 1.55, lipZ + 0.8))).toBeGreaterThanOrEqual(8);
+    expect(px(new THREE.Vector3(t.spawn.pos.x, 1.55, t.spawn.pos.z))).toBeGreaterThanOrEqual(8);
+  });
+
+  it('T2 without K07: the paper end is blank under fog', () => {
+    const { scene } = built('T2', ctx());
+    const slip = scene.getObjectByName('dateSlip')!;
+    expect(slip.userData.date).toBeNull();
+    const fog = scene.getObjectByName('dateSlipFog')!;
+    expect(fog.layers.mask).toBe(1 << LAYER_NO_OUTLINE_NO_RAY);
+    scene.updateMatrixWorld(true);
+    const centre = slip.localToWorld(new THREE.Vector3(0, T2.slip.h / 2, 0));
+    expect(fog.position.distanceTo(centre)).toBeLessThan(0.01);
+    expect(fog.scale.y * 2).toBeGreaterThan(0.1); // covers the slip's face, not a corner
   });
 
   it('card lines (1–2) are verbatim pieces of the 국역 of the trace that opens the moment', () => {
@@ -256,6 +298,88 @@ describe('enterTableau / exitTableau', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
     await exitTableau(world);
     expect(world.location).toBe(loc);
+  });
+});
+
+describe('enterTableau: pointer lock and abandoned activations', () => {
+  it('inside, a pointer-lock release (the browser\'s own Esc) leaves; one press is enough', async () => {
+    const world = new World();
+    const loc = createSarangchae();
+    world.setLocation(loc);
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    world.fp.attach(canvas);
+    let lockEl: Element | null = null;
+    const desc = Object.getOwnPropertyDescriptor(Document.prototype, 'pointerLockElement');
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => lockEl });
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    cleanups.push(() => {
+      if (desc) Object.defineProperty(document, 'pointerLockElement', desc);
+      else delete (document as unknown as Record<string, unknown>).pointerLockElement;
+      focus.mockRestore();
+      canvas.remove();
+      world.dispose();
+    });
+    const before = world.fp.snapshot();
+    await enterTableau(world, createTableau('T3', ctx()), { location: loc, fp: before });
+    // Not locked yet: a change that is not a release does nothing.
+    document.dispatchEvent(new Event('pointerlockchange'));
+    await flush();
+    expect(world.location!.id).toBe('T3');
+    lockEl = canvas;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    await flush();
+    expect(world.location!.id).toBe('T3');
+    // Released while the page has focus: out.
+    lockEl = null;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    await flush();
+    expect(world.location).toBe(loc);
+    expect(world.fp.snapshot()).toEqual(before);
+
+    // A release from losing focus (alt-tab) does not leave.
+    await enterTableau(world, createTableau('T1', ctx()), { location: loc, fp: before });
+    lockEl = canvas;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    focus.mockReturnValue(false);
+    lockEl = null;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    await flush();
+    expect(world.location!.id).toBe('T1');
+  });
+
+  it('abandoned while the card runs: it stops there and leaves no listener behind', async () => {
+    const world = new World();
+    const loc = createSarangchae();
+    world.setLocation(loc);
+    let release: () => void = () => {};
+    const base = instantScreen();
+    const screen: TransitionScreen = {
+      ...base,
+      get covered() {
+        return base.covered;
+      },
+      card: () => new Promise<void>((r) => (release = r)),
+    };
+    const winAdd = vi.spyOn(window, 'addEventListener');
+    const docAdd = vi.spyOn(document, 'addEventListener');
+    const t = createTableau('T2', ctx());
+    const entering = enterTableau(world, t, { location: loc, fp: world.fp.snapshot() }, { screen });
+    await flush();
+    expect(activeTableau(world)).toBe(t);
+    abandonTableau(world);
+    world.dispose();
+    release();
+    await entering;
+    const added = [...winAdd.mock.calls, ...docAdd.mock.calls].map((c) => c[0]);
+    winAdd.mockRestore();
+    docAdd.mockRestore();
+    expect(added).not.toContain('pointerlockchange');
+    expect(added.filter((x) => x === 'keydown')).toEqual([]);
+    expect(activeTableau(world)).toBeNull();
+    expect(t.onFrame).toBeNull();
+    // It stopped right after the card: no second black, no date caption; the cover is lifted.
+    expect(base.log).toEqual([`black ${TABLEAU.blackIn}`, 'caption -', 'reveal']);
   });
 });
 

@@ -16,7 +16,7 @@ import { markNoOutlineNoRay } from '../engine/layers';
 export const T1 = {
   bounds: { minX: -6.5, maxX: 6.5, minZ: -4, maxZ: 5.5 },
   road: { halfW: 1.7, length: 28 },
-  fogTone: 0.86,
+  fogTone: 0.9,
   fogDensity: 0.07,
   /** Fog banks across the road at the procession's head and tail (|x|, m). */
   banks: [4.3, 5.0, 5.8],

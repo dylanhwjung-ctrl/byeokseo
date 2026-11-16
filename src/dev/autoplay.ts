@@ -147,7 +147,7 @@ export async function runAutoplay(
 /** Views inside each moment for screenshots: where to stand and what to look at. */
 const MOMENT_VIEWS: Record<TableauId, Record<'a' | 'b', { pos: [number, number]; at: [number, number, number] } | 'spawn'>> = {
   T1: { a: 'spawn', b: { pos: [3.2, 2.4], at: [-0.6, 1.3, -0.1] } },
-  T2: { a: 'spawn', b: { pos: [0.42, -0.08], at: [0.26, 0.32, -0.5] } },
+  T2: { a: 'spawn', b: { pos: [-0.1, 0.4], at: [-0.12, 0.42, -0.52] } },
   T3: { a: 'spawn', b: { pos: [0.75, 1.0], at: [1.5, 1.2, -0.25] } },
 };
 
