@@ -53,7 +53,33 @@ export const ONEBIT = {
   stippleCell: 2,
   /** Stipple: dot probability = ink amount × gain, so shaded sides fill their cells and forms hold. */
   stippleGain: 1.8,
+  /**
+   * Widest internal image, as width / height (360 × 3 = 1080 px). A wider host gets ink bars
+   * at the sides instead of an ever wider texture.
+   */
+  maxAspect: 3,
 } as const;
+
+/**
+ * Hover highlight, per pixel, from the hovered object's visible mask. The silhouette becomes a
+ * paper line cased in ink on both sides (the inverse of the usual ink line), so it shows on
+ * lit faces, in shade and against any background. Returns 1 = ink, 0 = paper, null = leave.
+ * `outsideNear1` / `outsideNear2`: a pixel off the mask within 1 / 2 px (Chebyshev);
+ * `insideNear1`: a pixel on the mask within 1 px. Mirrors the shader (`FRAG`).
+ */
+export function highlightStroke(p: {
+  inside: boolean;
+  insideNear1: boolean;
+  outsideNear1: boolean;
+  outsideNear2: boolean;
+}): 0 | 1 | null {
+  if (p.inside) {
+    if (p.outsideNear1) return 0;
+    if (p.outsideNear2) return 1;
+    return null;
+  }
+  return p.insideNear1 ? 1 : null;
+}
 
 /** Palette for a `?palette=` value: 'bw' = pure black / white, anything else = 먹 / 한지. */
 export function paletteFor(param: string | null): Palette {
@@ -88,11 +114,15 @@ export function bayerMatrix(n: 2 | 4 | 8): number[] {
 
 /**
  * Largest whole-number upscale of the internal image that fits the view (minimum 1). The
- * internal width follows the view's aspect, so both axes are checked.
+ * internal width follows the view's aspect unless given, so both axes are checked.
  */
-export function integerScale(viewW: number, viewH: number, internalH: number): number {
+export function integerScale(
+  viewW: number,
+  viewH: number,
+  internalH: number,
+  internalW = Math.max(1, Math.round((internalH * viewW) / viewH)),
+): number {
   if (!(viewW > 0) || !(viewH > 0) || !(internalH > 0)) return 1;
-  const internalW = Math.max(1, Math.round((internalH * viewW) / viewH));
   return Math.max(1, Math.min(Math.floor(viewH / internalH), Math.floor(viewW / internalW)));
 }
 
@@ -108,10 +138,15 @@ export interface CanvasLayout {
   top: number;
 }
 
-/** Internal size + integer upscale + centred CSS box for a view of `viewW × viewH` CSS pixels. */
+/**
+ * Internal size + integer upscale + centred CSS box for a view of `viewW × viewH` CSS pixels.
+ * The internal width is capped at `ONEBIT.maxAspect` × height.
+ */
 export function canvasLayout(viewW: number, viewH: number): CanvasLayout {
-  const { w, h } = internalSize(viewW, viewH);
-  const scale = integerScale(viewW, viewH, h);
+  const size = internalSize(viewW, viewH);
+  const h = size.h;
+  const w = Math.min(size.w, Math.round(h * ONEBIT.maxAspect));
+  const scale = integerScale(viewW, viewH, h, w);
   const cssW = w * scale;
   const cssH = h * scale;
   return { w, h, scale, cssW, cssH, left: Math.floor((viewW - cssW) / 2), top: Math.floor((viewH - cssH) / 2) };
@@ -130,6 +165,29 @@ export function fitCanvas(canvas: HTMLCanvasElement, layout: CanvasLayout): void
   s.height = `${layout.cssH}px`;
   s.imageRendering = 'pixelated';
   s.display = 'block';
+}
+
+const MASK_LINE = 'gl_FragColor = vec4( normalize( normal ) * 0.5 + 0.5, diffuseColor.a );';
+
+/**
+ * three's own normal material (same vertex path: skinning, morphs, instancing), with the alpha
+ * channel carrying the hover mask instead of opacity.
+ */
+function createNormalMaskMaterial(mask: { value: number }): THREE.ShaderMaterial {
+  const lib = THREE.ShaderLib.normal;
+  if (!lib.fragmentShader.includes(MASK_LINE)) {
+    throw new Error('OneBitPass: three normal shader changed; update MASK_LINE');
+  }
+  const fragmentShader = lib.fragmentShader
+    .replace(MASK_LINE, 'gl_FragColor = vec4( normalize( normal ) * 0.5 + 0.5, uMask );')
+    .replace('uniform float opacity;', 'uniform float opacity;\nuniform float uMask;')
+    .replace(/#ifdef OPAQUE[\s\S]*?#endif/, '');
+  return new THREE.ShaderMaterial({
+    vertexShader: lib.vertexShader,
+    fragmentShader,
+    uniforms: { ...THREE.UniformsUtils.clone(lib.uniforms), uMask: mask },
+    side: THREE.DoubleSide,
+  });
 }
 
 function hexToVec3(hex: string): THREE.Vector3 {
@@ -173,6 +231,7 @@ uniform float uWhite;
 uniform vec2 uOutlineFog;
 uniform float uGamma;
 uniform float uInvertBelow;
+uniform float uHighlight;
 varying vec2 vUv;
 
 vec3 toSRGB(vec3 c) {
@@ -190,6 +249,11 @@ float dist(vec2 uv) {
 
 vec3 normalAt(vec2 uv) {
   return texture2D(tNormal, uv).xyz * 2.0 - 1.0;
+}
+
+// Hover mask: the normal pass writes alpha 1 where the hovered object is the visible surface.
+float maskAt(vec2 uv) {
+  return step(0.5, texture2D(tNormal, uv).a);
 }
 
 float normalDiff(vec2 uv, vec3 nc, float ic) {
@@ -262,6 +326,29 @@ void main() {
 
   float outlineColor = l < uInvertBelow ? 0.0 : 1.0; // 1 = ink, 0 = paper
   float ink = mix(isInk, outlineColor, edge);
+
+  // Hover: the silhouette as a paper line cased in ink (see highlightStroke).
+  if (uHighlight > 0.5) {
+    float inside = maskAt(vUv);
+    float in1 = 0.0;
+    float out1 = 0.0;
+    float out2 = 0.0;
+    for (int j = -2; j <= 2; j++) {
+      for (int i = -2; i <= 2; i++) {
+        float m = maskAt(vUv + vec2(float(i), float(j)) * uTexel);
+        float ring1 = (abs(i) <= 1 && abs(j) <= 1) ? 1.0 : 0.0;
+        in1 = max(in1, m * ring1);
+        out1 = max(out1, (1.0 - m) * ring1);
+        out2 = max(out2, 1.0 - m);
+      }
+    }
+    if (inside > 0.5) {
+      if (out1 > 0.5) ink = 0.0;
+      else if (out2 > 0.5) ink = 1.0;
+    } else if (in1 > 0.5) {
+      ink = 1.0;
+    }
+  }
   gl_FragColor = vec4(mix(uPaper, uInk, ink), 1.0);
 }
 `;
@@ -291,6 +378,7 @@ type Uniforms = {
   uOutlineFog: { value: THREE.Vector2 };
   uGamma: { value: number };
   uInvertBelow: { value: number };
+  uHighlight: { value: number };
 };
 
 /**
@@ -306,7 +394,10 @@ export class OneBitPass {
   readonly colorTarget: THREE.WebGLRenderTarget;
   readonly normalTarget: THREE.WebGLRenderTarget;
   private readonly depthTexture: THREE.DepthTexture;
-  private readonly normalMaterial = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+  private readonly normalMaterial: THREE.ShaderMaterial;
+  private readonly maskUniform = { value: 0 };
+  private highlight: THREE.Object3D | null = null;
+  private readonly highlightSet = new Set<THREE.Object3D>();
   private readonly quadScene = new THREE.Scene();
   private readonly quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -341,6 +432,16 @@ export class OneBitPass {
       depthBuffer: true,
     });
 
+    this.normalMaterial = createNormalMaskMaterial(this.maskUniform);
+    // Per object, during the normal pass: alpha 1 for the hovered object's meshes, else 0.
+    this.normalMaterial.onBeforeRender = (_r, _s, _c, _g, object) => {
+      const m = this.highlightSet.has(object) ? 1 : 0;
+      if (this.maskUniform.value !== m) {
+        this.maskUniform.value = m;
+        this.normalMaterial.uniformsNeedUpdate = true;
+      }
+    };
+
     this.uniforms = {
       tColor: { value: this.colorTarget.texture },
       tDepth: { value: this.depthTexture },
@@ -366,6 +467,7 @@ export class OneBitPass {
       uOutlineFog: { value: new THREE.Vector2(...ONEBIT.outlineFog) },
       uGamma: { value: ONEBIT.gamma },
       uInvertBelow: { value: ONEBIT.outlineInvertBelow },
+      uHighlight: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({
       vertexShader: VERT,
@@ -407,6 +509,14 @@ export class OneBitPass {
     this.uniforms.uPaper.value.copy(hexToVec3(p.paper));
   }
 
+  /**
+   * Object whose visible silhouette gets the hover stroke (null = none). Costs nothing extra:
+   * the mask rides in the normal pass's alpha (that pass then also runs on outline-less layers).
+   */
+  setHighlight(obj: THREE.Object3D | null): void {
+    this.highlight = obj;
+  }
+
   /** What distant things dissolve into: paper (day, default) or ink (night). */
   setFogTarget(t: 'paper' | 'ink'): void {
     this.uniforms.uFogTarget.value = t === 'paper' ? 1 : 0;
@@ -444,14 +554,21 @@ export class OneBitPass {
     // Fog is done in the quad (it must fade outlines too), so materials never see it. Because
     // the scene is always drawn here without fog, material programs do not flip-flop.
     scene.fog = null;
+    this.highlightSet.clear();
+    this.highlight?.traverse((o) => this.highlightSet.add(o));
+    const highlight = this.highlightSet.size > 0;
+    this.uniforms.uHighlight.value = highlight ? 1 : 0;
     try {
       renderer.setRenderTarget(this.colorTarget);
       renderer.render(scene, camera);
 
-      if (this.uniforms.uOutline.value > 0.5) {
+      if (this.uniforms.uOutline.value > 0.5 || highlight) {
         scene.background = null;
         scene.overrideMaterial = this.normalMaterial;
-        renderer.setClearColor(0x808080, 1);
+        this.maskUniform.value = 0;
+        this.normalMaterial.uniformsNeedUpdate = true;
+        // Alpha 0 = not the hovered object.
+        renderer.setClearColor(0x808080, 0);
         renderer.setRenderTarget(this.normalTarget);
         renderer.render(scene, camera);
       }

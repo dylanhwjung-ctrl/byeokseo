@@ -9,8 +9,13 @@ function isLayer(v: string | null): v is Layer {
   return v === 'present' || v === 'evidence' || v === 'testimony';
 }
 
+export interface LabRoom {
+  box: THREE.Mesh;
+  sphere: THREE.Mesh;
+}
+
 /** A long room (6 × 14 m, 3 m high) with a pillar, a box, a sphere and two human-height cylinders. */
-function buildRoom(scene: THREE.Scene): void {
+export function buildRoom(scene: THREE.Scene): LabRoom {
   const mat = (grey: number) => new THREE.MeshLambertMaterial({ color: new THREE.Color(grey, grey, grey) });
   const W = 6;
   const L = 14;
@@ -55,6 +60,7 @@ function buildRoom(scene: THREE.Scene): void {
   sun.position.set(-3, 5, 1.5);
   const ambient = new THREE.AmbientLight(0xffffff, 1.1);
   scene.add(sun, sun.target, ambient);
+  return { box, sphere };
 }
 
 /**

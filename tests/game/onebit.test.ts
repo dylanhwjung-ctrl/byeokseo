@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bayerMatrix, canvasLayout, integerScale, ONEBIT, paletteFor } from '../../src/game/engine/OneBitPass';
+import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, paletteFor } from '../../src/game/engine/OneBitPass';
 
 describe('bayerMatrix', () => {
   it('bayer 8x8 has 64 distinct thresholds in (0,1)', () => {
@@ -64,5 +64,36 @@ describe('canvasLayout', () => {
   it('centres the integer-scaled internal image in the view', () => {
     expect(canvasLayout(1920, 1080)).toEqual({ w: 640, h: 360, scale: 3, cssW: 1920, cssH: 1080, left: 0, top: 0 });
     expect(canvasLayout(1366, 768)).toEqual({ w: 640, h: 360, scale: 2, cssW: 1280, cssH: 720, left: 43, top: 24 });
+  });
+});
+
+describe('canvasLayout aspect clamp', () => {
+  it('caps the internal width at 360 × 3 so extreme hosts stay within texture limits', () => {
+    expect(ONEBIT.maxAspect).toBe(3);
+    const wide = canvasLayout(4000, 300);
+    expect(wide.w).toBe(1080);
+    expect(wide.h).toBe(360);
+    expect(wide.scale).toBe(1);
+    expect(wide.left).toBe(Math.floor((4000 - 1080) / 2));
+    // A 32:9 monitor: the image keeps 3:1 and is centred with ink bars at the sides.
+    const ultra = canvasLayout(5120, 1440);
+    expect(ultra).toEqual({ w: 1080, h: 360, scale: 4, cssW: 4320, cssH: 1440, left: 400, top: 0 });
+    // Ordinary shapes are untouched.
+    expect(canvasLayout(1920, 1080).w).toBe(640);
+  });
+});
+
+describe('highlightStroke', () => {
+  it('draws the hovered silhouette as a paper line cased in ink on both sides', () => {
+    const none = { inside: false, insideNear1: false, outsideNear1: false, outsideNear2: false };
+    // Inside, on the silhouette: paper core.
+    expect(highlightStroke({ ...none, inside: true, outsideNear1: true, outsideNear2: true })).toBe(0);
+    // Inside, one pixel further in: inner ink casing.
+    expect(highlightStroke({ ...none, inside: true, outsideNear2: true })).toBe(1);
+    // Outside, touching the object: outer ink casing.
+    expect(highlightStroke({ ...none, insideNear1: true })).toBe(1);
+    // Deep inside or far outside: leave the pixel alone.
+    expect(highlightStroke({ ...none, inside: true })).toBeNull();
+    expect(highlightStroke(none)).toBeNull();
   });
 });
