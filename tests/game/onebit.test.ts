@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, OneBitPass, paletteFor, stippleCoverage, stippleInk } from '../../src/game/engine/OneBitPass';
+import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, OneBitPass, paletteFor, stippleCoverage, stippleInk, watchPixelRatio } from '../../src/game/engine/OneBitPass';
 import { LAYER_NO_OUTLINE_NO_RAY } from '../../src/game/engine/layers';
 
 describe('bayerMatrix', () => {
@@ -45,6 +45,88 @@ describe('integerScale', () => {
     expect(integerScale(1000, 1080, 360)).toBe(3); // internal width follows the aspect
     expect(integerScale(0, 0, 360)).toBe(1);
   });
+  it('integer scale in device pixels: devicePixelRatio counts (each internal pixel = s whole device pixels)', () => {
+    const cases: [number, number, number, number][] = [
+      // CSS view, dpr, device px per internal px
+      [1536, 864, 1.25, 3], // a 1080p laptop at 125 % (the usual Windows default)
+      [1920, 1080, 1, 3],
+      [1280, 720, 1.5, 3], // 1080p at 150 %
+      [3840, 2160, 1, 6],
+      [1280, 720, 1, 2],
+      [2560, 1440, 1.5, 6], // 4K at 150 %
+      [1366, 768, 1.25, 2],
+    ];
+    for (const [w, h, dpr, s] of cases) {
+      const l = canvasLayout(w, h, dpr);
+      expect(l.scale, `${w}×${h}@${dpr}`).toBe(s);
+      expect(l.dpr).toBe(dpr);
+      // The CSS box is exactly w·s × h·s device pixels.
+      expect(l.cssW * dpr).toBeCloseTo(l.w * s, 6);
+      expect(l.cssH * dpr).toBeCloseTo(l.h * s, 6);
+      // It fits the view.
+      expect(l.cssW).toBeLessThanOrEqual(w + 1e-6);
+      expect(l.cssH).toBeLessThanOrEqual(h + 1e-6);
+      // Its corner sits on a device pixel.
+      expect(Math.abs(l.left * dpr - Math.round(l.left * dpr))).toBeLessThan(1e-6);
+      expect(Math.abs(l.top * dpr - Math.round(l.top * dpr))).toBeLessThan(1e-6);
+    }
+    // 1536×864 @1.25 fills the whole view (1920×1080 device pixels), no ink bars.
+    expect(canvasLayout(1536, 864, 1.25)).toMatchObject({ w: 640, h: 360, scale: 3, cssW: 1536, cssH: 864, left: 0, top: 0 });
+  });
+  it('tiny views (any dpr) still get a scale of at least 1', () => {
+    for (const dpr of [1, 1.25, 2, 0, NaN]) {
+      for (const [w, h] of [[200, 100], [0, 0], [640, 300]]) expect(canvasLayout(w!, h!, dpr).scale).toBeGreaterThanOrEqual(1);
+    }
+    expect(canvasLayout(640, 300, 0).dpr).toBe(1); // a nonsense ratio counts as 1
+  });
+});
+
+describe('watchPixelRatio', () => {
+  /** A window whose devicePixelRatio can change, with matchMedia('(resolution: Xdppx)') lists. */
+  function fakeWindow(dpr: number) {
+    const lists: { query: string; fns: Set<() => void> }[] = [];
+    const win = {
+      devicePixelRatio: dpr,
+      matchMedia(query: string) {
+        const entry = { query, fns: new Set<() => void>() };
+        lists.push(entry);
+        return {
+          matches: true,
+          addEventListener: (_t: string, fn: () => void) => entry.fns.add(fn),
+          removeEventListener: (_t: string, fn: () => void) => entry.fns.delete(fn),
+        };
+      },
+    };
+    const move = (next: number) => {
+      const old = win.devicePixelRatio;
+      win.devicePixelRatio = next;
+      for (const l of [...lists]) if (l.query === `(resolution: ${old}dppx)`) for (const fn of [...l.fns]) fn();
+    };
+    const listening = () => lists.reduce((n, l) => n + l.fns.size, 0);
+    return { win: win as unknown as Window, move, lists, listening };
+  }
+
+  it('calls back when the window moves to a screen with another devicePixelRatio, and keeps watching', () => {
+    const f = fakeWindow(1);
+    const cb = vi.fn();
+    const off = watchPixelRatio(f.win, cb);
+    expect(f.lists.at(-1)!.query).toBe('(resolution: 1dppx)');
+    f.move(1.25); // laptop → projector at 125 %
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(f.lists.at(-1)!.query).toBe('(resolution: 1.25dppx)');
+    f.move(1);
+    expect(cb).toHaveBeenCalledTimes(2);
+    expect(f.listening()).toBe(1);
+    off();
+    expect(f.listening()).toBe(0);
+    f.move(2);
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it('without matchMedia it does nothing (and does not throw)', () => {
+    const off = watchPixelRatio({ devicePixelRatio: 1 } as unknown as Window, () => {});
+    expect(() => off()).not.toThrow();
+  });
 });
 
 describe('ONEBIT layers', () => {
@@ -65,8 +147,8 @@ describe('ONEBIT layers', () => {
 
 describe('canvasLayout', () => {
   it('centres the integer-scaled internal image in the view', () => {
-    expect(canvasLayout(1920, 1080)).toEqual({ w: 640, h: 360, scale: 3, cssW: 1920, cssH: 1080, left: 0, top: 0 });
-    expect(canvasLayout(1366, 768)).toEqual({ w: 640, h: 360, scale: 2, cssW: 1280, cssH: 720, left: 43, top: 24 });
+    expect(canvasLayout(1920, 1080)).toEqual({ w: 640, h: 360, scale: 3, dpr: 1, cssW: 1920, cssH: 1080, left: 0, top: 0 });
+    expect(canvasLayout(1366, 768)).toEqual({ w: 640, h: 360, scale: 2, dpr: 1, cssW: 1280, cssH: 720, left: 43, top: 24 });
   });
 });
 
@@ -80,7 +162,7 @@ describe('canvasLayout aspect clamp', () => {
     expect(wide.left).toBe(Math.floor((4000 - 1080) / 2));
     // A 32:9 monitor: the image keeps 3:1 and is centred with ink bars at the sides.
     const ultra = canvasLayout(5120, 1440);
-    expect(ultra).toEqual({ w: 1080, h: 360, scale: 4, cssW: 4320, cssH: 1440, left: 400, top: 0 });
+    expect(ultra).toEqual({ w: 1080, h: 360, scale: 4, dpr: 1, cssW: 4320, cssH: 1440, left: 400, top: 0 });
     // Ordinary shapes are untouched.
     expect(canvasLayout(1920, 1080).w).toBe(640);
   });

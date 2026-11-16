@@ -53,9 +53,12 @@ export class CardScreen implements TransitionScreen {
 
     const win = doc.defaultView ?? window;
     // While covered, every key is the card's: nothing behind it (dialogue, notebook, walking) moves.
+    // Except keys on a button outside the cover: the fatal notice's "다시 불러오기" sits above it.
     const onKey = (ev: Event) => {
       const e = ev as KeyboardEvent;
       if (this.cover.hidden || isTypingTarget(e.target)) return;
+      const t = e.target as Element | null;
+      if (t && t.tagName === 'BUTTON' && !this.cover.contains(t)) return;
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat && NEXT_KEYS.has(e.code)) this.press();

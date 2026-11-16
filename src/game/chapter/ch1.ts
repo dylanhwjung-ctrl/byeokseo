@@ -23,6 +23,7 @@ import {
 } from '../notebook/notebook';
 import { CH1_ACTIONS, Ch1Actions } from './actions';
 import type { Ch1Summary } from './ending';
+import { controlsHintState, type ControlsHintSink } from './controlsHint';
 
 /**
  * - arrive: in the yard, walking; no dialogue. Using the cushion sits down and starts the story.
@@ -109,6 +110,11 @@ export interface Ch1Deps {
   notebookView?: NotebookView;
   /** A reconstructed moment is being opened (after the checks; the chapter enters it itself). */
   onOpenTableau?(id: TableauId): void;
+  /**
+   * The controls line at the bottom of the present layer (see `controlsHintState`): shown in the
+   * yard, faded on the walk out, hidden whenever something else has the screen.
+   */
+  controlsHint?: ControlsHintSink;
   /** The black card moments are entered and left through (default: instant, no DOM). */
   tableauScreen?: TransitionScreen;
   /** Draw the letter's ink in the moments that show it (false in tests without a 2D canvas). Default true. */
@@ -124,8 +130,9 @@ export interface Ch1Deps {
   /** The chapter is over (the gate was used): show the chapter-end screen. */
   onEnded?(summary: Ch1Summary): void;
   /**
-   * The story threw while the player moved it on (e.g. a stale ink path). The chapter has stopped
-   * (no more input, no save); show a notice. Without it the error is only logged.
+   * The story threw while the player moved it on (e.g. a stale ink path), or leaving a moment
+   * left the world broken. The chapter has stopped (no more input, no save); show a notice.
+   * Without it the error is only logged.
    */
   onStoryError?(err: unknown): void;
 }
@@ -162,6 +169,8 @@ export class Ch1 {
   private saveQueued = false;
   /** After a fatal error (`halt`) or `dispose`: no more input to the story, no more saves. */
   private halted = false;
+  /** The player has sat down at least once (the controls line only comes back faded). */
+  private seatedOnce = false;
 
   constructor(deps: Ch1Deps) {
     this.deps = deps;
@@ -261,6 +270,7 @@ export class Ch1 {
       return false;
     }
     runtime.restoreHeld(s.held);
+    this.seatedOnce = s.phase !== 'arrive';
     this.nb = { found: [...s.notebook.found], slots: [...s.notebook.slots], confirmed: s.notebook.confirmed };
     for (const id of s.foundMarks) this.found.add(id);
     for (const id of s.opened) this.openedSet.add(id);
@@ -340,6 +350,23 @@ export class Ch1 {
   /** Stops without saving (the page is about to reload, e.g. "처음부터" after the save was cleared). */
   freeze(): void {
     this.halted = true;
+    this.syncHint();
+  }
+
+  /** Shows, fades or hides the controls line for the state the chapter is in now. */
+  private syncHint(): void {
+    const hint = this.deps.controlsHint;
+    if (!hint) return;
+    hint.set(
+      controlsHintState({
+        phase: this.phase,
+        walking: this.deps.world.fp.mode === 'walk',
+        seatedOnce: this.seatedOnce,
+        momentOpen: this.moment !== null,
+        notebookOpen: !!this.deps.notebookView?.isOpen,
+        halted: this.halted,
+      }),
+    );
   }
 
   /** Runs a story step from player input; a throw stops the chapter and is reported (`onStoryError`). */
@@ -348,12 +375,18 @@ export class Ch1 {
       fn();
     } catch (err) {
       console.error('[ch1] the story failed', err);
-      this.freeze();
-      try {
-        this.deps.onStoryError?.(err);
-      } catch (e) {
-        console.error('[ch1] onStoryError failed', e);
-      }
+      this.stop(err);
+    }
+  }
+
+  /** The chapter cannot go on: stop (no input, no save) and report it (`onStoryError`). */
+  private stop(err: unknown): void {
+    if (this.halted) return;
+    this.freeze();
+    try {
+      this.deps.onStoryError?.(err);
+    } catch (e) {
+      console.error('[ch1] onStoryError failed', e);
     }
   }
 
@@ -417,6 +450,7 @@ export class Ch1 {
     this.deps.notebookView?.setTabEnabled(false);
     this.moment = { id, uiWasHidden: this.ui?.hidden ?? true, leaving: false };
     this.ui?.setHidden(true);
+    this.syncHint();
     this.openedSet.add(id);
     this.scheduleSave();
     this.deps.onOpenTableau?.(id);
@@ -424,7 +458,9 @@ export class Ch1 {
     try {
       await enterTableau(world, t, { location, fp: world.fp.snapshot() }, {
         screen: this.deps.tableauScreen,
-        onLeave: () => void this.leaveTableau(),
+        onLeave: () => {
+          this.leaveTableau().catch((err) => this.onLeaveFailed(err));
+        },
       });
     } catch (err) {
       this.restoreAfterMoment();
@@ -444,18 +480,31 @@ export class Ch1 {
     }
   }
 
+  /**
+   * Leaving a moment threw. If the present is back anyway (only the black card failed), it is
+   * logged and play goes on; if the world is left inside or half way, the chapter stops and the
+   * failure notice shows (`onStoryError`), as for a story error.
+   */
+  private onLeaveFailed(err: unknown): void {
+    console.error('[ch1] cannot leave the moment', err);
+    const { world, loc } = this.deps;
+    if (world.location === loc && world.locationDepth === 0) return;
+    this.stop(err);
+  }
+
   private restoreAfterMoment(): void {
     const m = this.moment;
     this.moment = null;
     if (!m) return;
     this.ui?.setHidden(m.uiWasHidden);
     this.deps.notebookView?.setTabEnabled(this.nb.confirmed && this.phase !== 'ended');
+    this.syncHint();
   }
 
   /** N or the tab: opens the confirmed notebook over the present layer, or closes it. */
   toggleNotebook(): void {
     const view = this.deps.notebookView;
-    if (!view || !this.nb.confirmed || this.moment || this.phase === 'inspecting' || this.phase === 'ended') return;
+    if (!view || this.halted || !this.nb.confirmed || this.moment || this.phase === 'inspecting' || this.phase === 'ended') return;
     if (view.isOpen) this.closeNotebook();
     else this.openNotebook();
   }
@@ -468,6 +517,7 @@ export class Ch1 {
     world.setInputMode('inspect');
     view.render(this.nb);
     view.show();
+    this.syncHint();
   }
 
   private closeNotebook(): void {
@@ -475,6 +525,7 @@ export class Ch1 {
     if (!view?.isOpen) return;
     view.hide();
     if (this.nbPrevMode === 'fp' && this.phase !== 'ended') world.setInputMode('fp');
+    this.syncHint();
   }
 
   /** The cushion: sit facing 정언각 and start the story. */
@@ -482,6 +533,7 @@ export class Ch1 {
     const { world, loc, runtime } = this.deps;
     if (this.phase !== 'arrive' || world.fp.mode !== 'walk') return;
     world.fp.sit(loc.seat.pos, loc.seat.yaw);
+    this.seatedOnce = true;
     this.actions.look('sit');
     this.setPhase('seated_dialogue');
     this.guardStory(() => {
@@ -629,6 +681,7 @@ export class Ch1 {
 
   private setPhase(p: Ch1Phase): void {
     this.phase = p;
+    this.syncHint();
     this.deps.onPhase?.(p);
     this.scheduleSave();
   }

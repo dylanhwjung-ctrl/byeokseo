@@ -237,9 +237,14 @@ describe('boot: save, reload, reset', () => {
     vi.spyOn(a.b.runtime, 'advance').mockImplementation(() => {
       throw new Error('stale path');
     });
+    expect(a.b.world.inputMode).toBe('fp');
+    const unlock = vi.spyOn(a.b.world.fp, 'unlock');
     expect(() => a.space()).not.toThrow();
     expect(a.q('.fatal-notice')).not.toBeNull();
     expect(err).toHaveBeenCalled();
+    // The pointer is released (no crosshair, no mouse look) so the notice's buttons can be reached.
+    expect(a.b.world.inputMode).toBe('inspect');
+    expect(unlock).toHaveBeenCalled();
     a.q('.fatal-notice .fatal-restart')!.click();
     expect(loadGame(STORY_ID)).toBeNull();
     expect(a.reload).toHaveBeenCalledTimes(1);

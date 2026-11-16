@@ -110,6 +110,13 @@ describe('World.setLocation', () => {
     // Input stays off.
     world.setInputMode('fp');
     expect(world.fp.inputOn).toBe(false);
+    // And nothing (a moment opening, a late click) can grab the pointer under the notice.
+    const el = document.createElement('div');
+    const req = vi.fn();
+    (el as unknown as { requestPointerLock: () => void }).requestPointerLock = req;
+    world.fp.attach(el);
+    world.fp.lock();
+    expect(req).not.toHaveBeenCalled();
     err.mockRestore();
     world.dispose();
   });

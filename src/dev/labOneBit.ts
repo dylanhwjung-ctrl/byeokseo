@@ -124,7 +124,7 @@ export async function runOneBitLab(app: HTMLElement): Promise<void> {
   const resize = () => {
     const w = app.clientWidth || innerWidth;
     const h = app.clientHeight || innerHeight;
-    const layout = pass.setSize(w, h);
+    const layout = pass.setSize(w, h, devicePixelRatio || 1);
     renderer.setSize(layout.w, layout.h, false);
     fitCanvas(canvas, layout);
     camera.aspect = layout.w / layout.h;

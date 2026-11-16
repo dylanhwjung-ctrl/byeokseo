@@ -384,7 +384,7 @@ describe('enterTableau: pointer lock and abandoned activations', () => {
 });
 
 describe('chapter 1: opening moments from the notebook', () => {
-  function setup(screen?: TransitionScreen) {
+  function setup(screen?: TransitionScreen, onStoryError?: (err: unknown) => void) {
     const world = new World();
     const loc = createSarangchae();
     const bus = new EventBus<StoryEvent>();
@@ -410,6 +410,7 @@ describe('chapter 1: opening moments from the notebook', () => {
       notebookView: view,
       drawInk: false,
       tableauScreen: screen,
+      onStoryError,
       mountDialogue: (story) => (ui = mountUI(root, story, bus, { typeSpeed: 0, debug: false })),
     });
     ch1.start();
@@ -503,6 +504,57 @@ describe('chapter 1: opening moments from the notebook', () => {
     expect(t.ch1.tableauOpen).toBeNull();
     t.key('KeyN');
     expect(t.view.isOpen).toBe(true);
+  });
+
+  it('leaving a moment that fails is logged, not an unhandled rejection; the present back = play on', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const base = instantScreen();
+    let failBlack = false;
+    const screen: TransitionScreen = {
+      ...base,
+      get covered() {
+        return base.covered;
+      },
+      black: (s) => (failBlack ? Promise.reject(new Error('black failed')) : base.black(s)),
+    };
+    const onStoryError = vi.fn();
+    const t = setup(screen, onStoryError);
+    t.confirmWith(['K01', 'K04', 'K05', 'K08']);
+    t.key('KeyN');
+    t.qa('.nb-open')[0]!.click();
+    await flush();
+    expect(t.world.location!.id).toBe('T1');
+    failBlack = true;
+    t.key('Escape'); // onLeave
+    await flush();
+    expect(err).toHaveBeenCalledWith('[ch1] cannot leave the moment', expect.any(Error));
+    // exitTableau still put the present back: nothing fatal, the conversation goes on.
+    expect(onStoryError).not.toHaveBeenCalled();
+    expect(t.ch1.tableauOpen).toBeNull();
+    expect(t.world.location).toBe(t.loc);
+    expect(t.getUi().hidden).toBe(false);
+  });
+
+  it('leaving a moment that leaves the world broken goes to the failure notice (onStoryError)', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onStoryError = vi.fn();
+    const t = setup(undefined, onStoryError);
+    t.confirmWith(['K01', 'K04', 'K05', 'K08']);
+    t.key('KeyN');
+    t.qa('.nb-open')[0]!.click();
+    await flush();
+    expect(t.world.location!.id).toBe('T1');
+    vi.spyOn(t.world, 'popLocation').mockImplementation(() => {
+      throw new Error('pop failed');
+    });
+    t.key('Escape');
+    await flush();
+    expect(err).toHaveBeenCalledWith('[ch1] cannot leave the moment', expect.any(Error));
+    expect(onStoryError).toHaveBeenCalledTimes(1);
+    // The chapter stopped: no more story input.
+    const save = t.runtime.save();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(t.runtime.save()).toBe(save);
   });
 
   it('exit restores present', async () => {
@@ -604,5 +656,33 @@ describe('CardScreen', () => {
     expect(host.querySelector('.tableau-caption')!.textContent).toBe('구월 십이일');
     screen.caption(null);
     expect(host.querySelector<HTMLElement>('.tableau-caption')!.hidden).toBe(true);
+  });
+
+  it('keys on a button outside the cover (the fatal notice\'s "다시 불러오기") are not swallowed', () => {
+    vi.useFakeTimers();
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    const screen = new CardScreen(host);
+    cleanups.push(() => screen.dispose());
+    void screen.black(60);
+    const reload = vi.fn();
+    const btn = document.createElement('button');
+    btn.className = 'fatal-reload';
+    btn.addEventListener('click', reload);
+    btn.addEventListener('keydown', (e) => {
+      // As the browser would: Enter on a button not preventDefault-ed clicks it.
+      if (!e.defaultPrevented && e.code === 'Enter') btn.click();
+    });
+    host.append(btn);
+    btn.focus();
+    const ev = new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true });
+    btn.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // Elsewhere the card still owns every key while covered.
+    const other = new KeyboardEvent('keydown', { code: 'KeyW', key: 'w', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(other);
+    expect(other.defaultPrevented).toBe(true);
+    screen.reveal();
   });
 });

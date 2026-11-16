@@ -156,7 +156,8 @@ export function bayerMatrix(n: 2 | 4 | 8): number[] {
 
 /**
  * Largest whole-number upscale of the internal image that fits the view (minimum 1). The
- * internal width follows the view's aspect unless given, so both axes are checked.
+ * internal width follows the view's aspect unless given, so both axes are checked. Give the view
+ * in device pixels (CSS size × devicePixelRatio) for a scale in device pixels.
  */
 export function integerScale(
   viewW: number,
@@ -165,15 +166,23 @@ export function integerScale(
   internalW = Math.max(1, Math.round((internalH * viewW) / viewH)),
 ): number {
   if (!(viewW > 0) || !(viewH > 0) || !(internalH > 0)) return 1;
-  return Math.max(1, Math.min(Math.floor(viewH / internalH), Math.floor(viewW / internalW)));
+  // A hair of slack: CSS size × a fractional ratio can land a rounding error below a whole number.
+  const fit = (view: number, internal: number) => Math.floor(view / internal + 1e-6);
+  return Math.max(1, Math.min(fit(viewH, internalH), fit(viewW, internalW)));
 }
 
 export interface CanvasLayout {
   /** Drawing-buffer (internal) size. */
   w: number;
   h: number;
+  /** Device pixels per internal pixel (a whole number: no uneven pixels on any screen). */
   scale: number;
-  /** CSS box of the canvas inside the view, centred; may be negative when scale 1 overflows. */
+  /** The devicePixelRatio the layout was made for (CSS px per internal px = scale / dpr). */
+  dpr: number;
+  /**
+   * CSS box of the canvas inside the view, centred (w·scale × h·scale device pixels, its corner
+   * on a device pixel); may be negative when scale 1 overflows.
+   */
   cssW: number;
   cssH: number;
   left: number;
@@ -181,17 +190,62 @@ export interface CanvasLayout {
 }
 
 /**
- * Internal size + integer upscale + centred CSS box for a view of `viewW × viewH` CSS pixels.
+ * Internal size + integer upscale + centred CSS box for a view of `viewW × viewH` CSS pixels on a
+ * screen with `dpr` device pixels per CSS pixel (window.devicePixelRatio; a Windows laptop at
+ * 125 % is 1.25). The scale is the largest whole number of DEVICE pixels per internal pixel that
+ * fits, so a 1536 × 864 CSS view at 1.25 (1920 × 1080 device) gets 3, not a blurry 2.5.
  * The internal width is capped at `ONEBIT.maxAspect` × height.
  */
-export function canvasLayout(viewW: number, viewH: number): CanvasLayout {
+export function canvasLayout(viewW: number, viewH: number, dpr = 1): CanvasLayout {
+  const r = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const size = internalSize(viewW, viewH);
   const h = size.h;
   const w = Math.min(size.w, Math.round(h * ONEBIT.maxAspect));
-  const scale = integerScale(viewW, viewH, h, w);
-  const cssW = w * scale;
-  const cssH = h * scale;
-  return { w, h, scale, cssW, cssH, left: Math.floor((viewW - cssW) / 2), top: Math.floor((viewH - cssH) / 2) };
+  const devW = Math.max(0, viewW) * r;
+  const devH = Math.max(0, viewH) * r;
+  const scale = integerScale(devW, devH, h, w);
+  const pxW = w * scale;
+  const pxH = h * scale;
+  return {
+    w,
+    h,
+    scale,
+    dpr: r,
+    cssW: pxW / r,
+    cssH: pxH / r,
+    left: Math.floor((devW - pxW) / 2) / r,
+    top: Math.floor((devH - pxH) / 2) / r,
+  };
+}
+
+/**
+ * Calls `onChange` whenever `win.devicePixelRatio` changes (the window moved to the projector,
+ * the browser zoom changed): a `(resolution: Xdppx)` media query for the current ratio, re-armed
+ * for the new one each time. Returns the unsubscribe. Without matchMedia it does nothing.
+ */
+export function watchPixelRatio(win: Window, onChange: () => void): () => void {
+  let off = () => {};
+  const arm = () => {
+    off();
+    if (typeof win.matchMedia !== 'function') return;
+    let mq: MediaQueryList;
+    try {
+      mq = win.matchMedia(`(resolution: ${win.devicePixelRatio || 1}dppx)`);
+    } catch {
+      return;
+    }
+    const fire = () => {
+      arm();
+      onChange();
+    };
+    mq.addEventListener?.('change', fire);
+    off = () => mq.removeEventListener?.('change', fire);
+  };
+  arm();
+  return () => {
+    off();
+    off = () => {};
+  };
 }
 
 /**
@@ -579,9 +633,12 @@ export class OneBitPass {
     return this.uniforms.uFogTarget.value;
   }
 
-  /** Resizes the internal targets for a view of `viewW × viewH` CSS pixels; returns the layout. */
-  setSize(viewW: number, viewH: number): CanvasLayout {
-    this.size = canvasLayout(viewW, viewH);
+  /**
+   * Resizes the internal targets for a view of `viewW × viewH` CSS pixels at `dpr` device pixels
+   * per CSS pixel; returns the layout.
+   */
+  setSize(viewW: number, viewH: number, dpr = 1): CanvasLayout {
+    this.size = canvasLayout(viewW, viewH, dpr);
     const { w, h } = this.size;
     this.colorTarget.setSize(w, h);
     this.normalTarget.setSize(w, h);

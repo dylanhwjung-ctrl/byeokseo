@@ -102,6 +102,8 @@ export class FirstPerson {
    */
   floorAt: FloorAt | null = null;
   private inputEnabled = true;
+  /** The world failed (`freeze`): input stays off and the pointer is never locked again. */
+  private frozen = false;
   private readonly held = new Set<string>();
   private ease: Ease | null = null;
   private element: HTMLElement | null = null;
@@ -146,9 +148,13 @@ export class FirstPerson {
     return !!this.element && this.element.ownerDocument.pointerLockElement === this.element;
   }
 
-  /** Requests pointer lock (needs a user gesture). Refusal is fine: arrow keys still look. */
+  /**
+   * Requests pointer lock (needs a user gesture). Refusal is fine: arrow keys still look. Not
+   * while input is off (inspect mode: the pointer must stay free) or after `freeze`.
+   */
   lock(): void {
     const el = this.element;
+    if (!this.inputEnabled || this.frozen) return;
     if (!el || this.locked || typeof el.requestPointerLock !== 'function') return;
     try {
       const p = el.requestPointerLock() as unknown;
@@ -162,13 +168,19 @@ export class FirstPerson {
     if (this.locked) this.element!.ownerDocument.exitPointerLock();
   }
 
-  /** Off = inspect mode: no keys, no mouse look, pointer released. */
+  /** Off = inspect mode: no keys, no mouse look, pointer released. Stays off after `freeze`. */
   setInputEnabled(on: boolean): void {
-    this.inputEnabled = on;
-    if (!on) {
+    this.inputEnabled = on && !this.frozen;
+    if (!this.inputEnabled) {
       this.held.clear();
       this.unlock();
     }
+  }
+
+  /** The world failed: input off for good, pointer released and never locked again. */
+  freeze(): void {
+    this.frozen = true;
+    this.setInputEnabled(false);
   }
 
   get inputOn(): boolean {

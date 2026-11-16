@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { resolveMove, type Box2 } from '../../src/game/engine/colliders';
 import { clampLook, FirstPerson, FP, isTypingTarget, readInput } from '../../src/game/engine/FirstPerson';
@@ -313,5 +313,24 @@ describe('FirstPerson', () => {
     // Keys held while disabled are forgotten: a fresh press is needed.
     run(fp, 1);
     expect(fp.yaw).toBeCloseTo(0);
+  });
+
+  it('lock() asks for no pointer lock while input is off, or after the world failed (frozen)', () => {
+    const { fp, el } = make();
+    const req = vi.fn();
+    (el as unknown as { requestPointerLock: () => void }).requestPointerLock = req;
+    fp.setInputEnabled(false);
+    fp.lock();
+    expect(req).not.toHaveBeenCalled();
+    fp.setInputEnabled(true);
+    fp.lock();
+    expect(req).toHaveBeenCalledTimes(1);
+    // The world failed: no lock under the fatal notice, and input cannot come back on.
+    fp.freeze();
+    expect(fp.inputOn).toBe(false);
+    fp.setInputEnabled(true);
+    expect(fp.inputOn).toBe(false);
+    fp.lock();
+    expect(req).toHaveBeenCalledTimes(1);
   });
 });

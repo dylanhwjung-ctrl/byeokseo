@@ -7,6 +7,7 @@ import { World } from './engine/World';
 import { createSarangchae, type Sarangchae } from './locations/sarangchae';
 import { Ch1, type Ch1Save } from './chapter/ch1';
 import { mountEnding } from './chapter/ending';
+import { ControlsHint } from './chapter/controlsHint';
 import { createLetterInspection, type LetterInspection } from './inspect/LetterInspect';
 import { NotebookView } from './notebook/NotebookView';
 import { CardScreen } from './tableau/cardScreen';
@@ -83,6 +84,7 @@ function build(app: HTMLElement, opts: BootOptions, reload: () => void, saved: C
   const notebookView = new NotebookView();
   notebookView.mount(app);
   const card = new CardScreen(app);
+  const hint = new ControlsHint(app);
   /** Leaves the save behind: clear it and reload from the yard. */
   const restart = () => {
     ch1.freeze();
@@ -97,17 +99,27 @@ function build(app: HTMLElement, opts: BootOptions, reload: () => void, saved: C
     inspection: letter,
     notebookView,
     tableauScreen: card,
+    controlsHint: hint,
     drawInk: opts.drawInk,
     persist: (s) => saveGame({ v: 1, storyId: STORY_ID, ch1: s }),
     onEnded: (summary) => mountEnding(app, summary, restart),
     // The chapter has stopped without saving (the save may be what broke): reload or start over.
-    onStoryError: () => showReloadNotice(app, reload, restart),
+    // Release the pointer first (no crosshair, no mouse look) so the notice's buttons can be reached.
+    onStoryError: () => {
+      try {
+        world.setInputMode('inspect');
+      } catch (e) {
+        console.error('[boot] cannot release input', e);
+      }
+      showReloadNotice(app, reload, restart);
+    },
     mountDialogue: (story) => mountUI(app, story, bus, { debug: false, typeSpeed: opts.typeSpeed }),
   });
   const dispose = () => {
     ch1.dispose();
     notebookView.dispose();
     card.dispose();
+    hint.dispose();
     world.dispose();
   };
   try {

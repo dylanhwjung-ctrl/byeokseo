@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OneBitPass, fitCanvas, type CanvasLayout, type Layer, type Palette } from './OneBitPass';
+import { OneBitPass, fitCanvas, watchPixelRatio, type CanvasLayout, type Layer, type Palette } from './OneBitPass';
 import { FirstPerson, type FirstPersonSnapshot } from './FirstPerson';
 import { Interact, type Interactable } from './Interact';
 import type { Box2, Vec3 } from './colliders';
@@ -203,6 +203,11 @@ export class World {
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
+    // The host keeps its CSS size when the window moves to a screen with another devicePixelRatio
+    // (laptop → projector) or the zoom changes: lay out again for whole device pixels.
+    const win = host.ownerDocument.defaultView ?? window;
+    this.cleanup.push(watchPixelRatio(win, () => this.resize()));
+    on(win, 'resize', () => this.resize());
 
     this.running = true;
     this.last = performance.now();
@@ -417,6 +422,7 @@ export class World {
     console.error('[world]', err);
     // Free the pointer and hide the crosshair: the player has to reach the reload button.
     try {
+      this.fp.freeze();
       this.setInputMode('inspect');
     } catch (e) {
       console.error('[world] cannot release input', e);
@@ -453,10 +459,11 @@ export class World {
     const host = this.host;
     const renderer = this.renderer;
     if (!host || !renderer) return;
-    const w = host.clientWidth || innerWidth;
-    const h = host.clientHeight || innerHeight;
+    const win = host.ownerDocument.defaultView ?? window;
+    const w = host.clientWidth || win.innerWidth;
+    const h = host.clientHeight || win.innerHeight;
     // Order matters (see OneBitPass): pass targets → drawing buffer → CSS box.
-    const layout = this.pass.setSize(w, h);
+    const layout = this.pass.setSize(w, h, win.devicePixelRatio || 1);
     renderer.setSize(layout.w, layout.h, false);
     fitCanvas(renderer.domElement, layout);
     this.cameraRef.aspect = layout.w / layout.h;
@@ -501,7 +508,8 @@ export class World {
   private placeOverlay(layout: CanvasLayout): void {
     const { overlay, dot, label } = this;
     if (!overlay || !dot || !label) return;
-    const s = layout.scale;
+    // CSS pixels per internal pixel.
+    const s = layout.scale / layout.dpr;
     overlay.style.left = `${layout.left + layout.cssW / 2}px`;
     overlay.style.top = `${layout.top + layout.cssH / 2}px`;
     dot.style.left = dot.style.top = `${-2 * s}px`;
