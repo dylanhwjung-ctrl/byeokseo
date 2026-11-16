@@ -1,8 +1,8 @@
 import type { Block, Scene } from './types.ts';
 
 interface Frame {
-  /** 3 / 4 = heading depth, 0 = standalone `[조건: …]` line */
-  depth: 0 | 3 | 4;
+  /** heading level that opened this frame (2 = scene, 3, 4) */
+  depth: 2 | 3 | 4;
   body: Block[];
 }
 
@@ -55,8 +55,19 @@ export function parseChapter(markdown: string, file: string): Scene[] {
   let choices: { text: string; condition?: string; line: number }[] | null = null;
 
   const cur = (): Block[] => (stack.length ? stack[stack.length - 1].body : (scene ?? prologue!).blocks);
-  const emit = (b: Block): void => {
-    cur().push(b);
+  /** body of a standalone `[조건: …]` that wraps exactly the next block */
+  let pending: Block[] | null = null;
+  /** date/place card waiting for the next scene heading */
+  let card: Block | null = null;
+  /** level of the heading on the previous non-blank line (null = none) */
+  let after: number | null = null;
+  const emit = (b: Block, keep = false): void => {
+    if (pending) {
+      pending.push(b);
+      if (!keep) pending = null;
+    } else {
+      cur().push(b);
+    }
   };
   const flushPara = (): void => {
     if (para) {
@@ -74,11 +85,7 @@ export function parseChapter(markdown: string, file: string): Scene[] {
     flushPara();
     flushChoices();
   };
-  const closeStandalone = (): void => {
-    while (stack.length && stack[stack.length - 1].depth === 0) stack.pop();
-  };
   const closeHeading = (depth: number): void => {
-    closeStandalone();
     while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
   };
 
@@ -95,25 +102,35 @@ export function parseChapter(markdown: string, file: string): Scene[] {
     }
 
     // ---- headings & separators ----
+    const prevAfter = after;
+    after = null;
     if (line === '---') {
       flushAll();
-      closeStandalone();
+      pending = null;
       i++;
       continue;
     }
     const sm = SCENE_RE.exec(line);
     if (sm) {
       flushAll();
+      pending = null;
       stack = [];
       scene = { id: sm[1], title: sm[2].trim(), file, line: lineNo, blocks: [] };
       scenes.push(scene);
+      if (card) {
+        scene.blocks.push(card);
+        card = null;
+      }
+      after = 2;
       i++;
       continue;
     }
     const hm = HEADING_RE.exec(line);
     if (hm) {
       flushAll();
+      pending = null;
       const level = hm[1].length;
+      after = level;
       const text = hm[2];
       if (level === 3 || level === 4) {
         const depth = level as 3 | 4;
@@ -132,7 +149,7 @@ export function parseChapter(markdown: string, file: string): Scene[] {
         // other ###/#### headings: text dropped, content stays unconditional
       } else {
         // `#` (chapter title / 결말 A…) and `##` non-scene: structural only
-        closeHeading(3);
+        closeHeading(2);
       }
       i++;
       continue;
@@ -148,10 +165,20 @@ export function parseChapter(markdown: string, file: string): Scene[] {
     const cm = COND_LINE_RE.exec(line);
     if (cm) {
       flushAll();
-      closeStandalone();
-      const body: Block[] = [];
-      emit({ kind: 'conditional', condition: cm[1], depth: 3, standalone: true, body, line: lineNo });
-      stack.push({ depth: 0, body });
+      pending = null;
+      if (prevAfter === 1) {
+        // (b) right after a `#` H1 (결말 A / B): routing handled elsewhere, emit nothing
+      } else if (prevAfter === 2 || prevAfter === 3 || prevAfter === 4) {
+        // (a) first content under a heading: wraps the whole section
+        const body: Block[] = [];
+        emit({ kind: 'conditional', condition: cm[1], depth: prevAfter === 4 ? 4 : 3, standalone: 'section', body, line: lineNo });
+        stack.push({ depth: prevAfter, body });
+      } else {
+        // (c) anywhere else: wraps exactly the next block
+        const body: Block[] = [];
+        emit({ kind: 'conditional', condition: cm[1], depth: 3, standalone: 'block', body, line: lineNo });
+        pending = body;
+      }
       i++;
       continue;
     }
@@ -205,16 +232,27 @@ export function parseChapter(markdown: string, file: string): Scene[] {
         }
         i++;
       }
+      // a bold-led quote block right before a `## [id]` heading is a date/place card
+      // that belongs to the START of the next scene
+      if (scene && chunks.length === 1 && /^\*\*[^*]+\*\*$/.test(chunks[0].text[0]) && !pending) {
+        let j = i;
+        while (j < lines.length && (lines[j].trim() === '' || lines[j].trimEnd() === '---')) j++;
+        if (j < lines.length && SCENE_RE.test(lines[j])) {
+          card = { kind: 'narration', text: chunks[0].text.join('\n'), line: chunks[0].line };
+          continue;
+        }
+      }
       for (const ch of chunks) {
         const sp = SPEAKER_RE.exec(ch.text[0]);
         // a speaker line is followed by quoted speech (or is a `(독백)` monologue). Bold time cards
         // (`**1547년…**`) and document labels (`**빈청 논의 사본…**` + 「…」) stay narration.
         if (sp && !sp[1].startsWith('《') && ch.text.length > 1 && (/^["“]/.test(ch.text[1]) || /\(독백\)$/.test(sp[1]))) {
-          emit({ kind: 'dialogue', speaker: sp[1], text: ch.text.slice(1).join('\n'), line: ch.line });
+          emit({ kind: 'dialogue', speaker: sp[1], text: ch.text.slice(1).join('\n'), line: ch.line }, true);
         } else {
-          emit({ kind: 'narration', text: ch.text.join('\n'), line: ch.line });
+          emit({ kind: 'narration', text: ch.text.join('\n'), line: ch.line }, true);
         }
       }
+      pending = null;
       continue;
     }
 

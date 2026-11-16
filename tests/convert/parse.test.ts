@@ -75,37 +75,125 @@ describe('parseChapter (ch4 corridor fixture)', () => {
 });
 
 describe('parseChapter (inline cases)', () => {
-  it('standalone [조건:] scope ends at the next standalone condition', () => {
+  it('(a) standalone condition right after a heading wraps the whole section', () => {
+    const md = [
+      '## [2-3] 방패',
+      '',
+      '### 기본 방패',
+      '',
+      '[조건: K02가 없음]',
+      '',
+      '첫째 문단.',
+      '',
+      '> **윤서하**',
+      '> "예."',
+      '',
+      '---',
+      '',
+      '셋째 문단.',
+      '',
+      '### 조정된 방패',
+      '',
+      '밖의 문단.',
+    ].join('\n');
+    const [s] = parseChapter(md, 't.md');
+    expect(s.blocks.map((b) => b.kind)).toEqual(['conditional', 'narration']);
+    const c = s.blocks[0] as Extract<Block, { kind: 'conditional' }>;
+    expect(c.standalone).toBe('section');
+    expect(c.condition).toBe('K02가 없음');
+    expect(c.body.map((b) => b.kind)).toEqual(['narration', 'dialogue', 'narration']);
+    expect((s.blocks[1] as { text: string }).text).toBe('밖의 문단.');
+  });
+
+  it('(a) condition right after a scene heading wraps until scene end', () => {
+    const md = '## [4-2+] x\n\n[조건: O1]\n\n가\n\n---\n\n나\n\n## [4-3] y\n\n다\n';
+    const [s, t] = parseChapter(md, 't.md');
+    expect(s.blocks).toHaveLength(1);
+    expect((s.blocks[0] as Extract<Block, { kind: 'conditional' }>).body).toHaveLength(2);
+    expect(t.blocks.map((b) => b.kind)).toEqual(['narration']);
+  });
+
+  it('(b) condition right after an H1 is ignored; H1 emits no blocks', () => {
+    const md = [
+      '## [5-2] 선택',
+      '',
+      '문장.',
+      '',
+      '---',
+      '',
+      '# 결말 A. 문을 연다',
+      '',
+      '[조건: 5-2에서 `▶ 당상청 문을 연다.` 선택 (`ending = "A"`)]',
+      '',
+      '---',
+      '',
+      '## [A-1] 당상청',
+      '',
+      '본문.',
+    ].join('\n');
+    const [s, a] = parseChapter(md, 't.md');
+    expect(s.id).toBe('5-2');
+    expect(s.blocks.map((b) => b.kind)).toEqual(['narration']);
+    expect(a.id).toBe('A-1');
+    expect(a.blocks.map((b) => b.kind)).toEqual(['narration']);
+  });
+
+  it('(c) condition mid-scene wraps exactly one block (blank line between)', () => {
     const md = [
       '## [3-9] 시험',
+      '',
+      '앞 문단.',
       '',
       '[조건: `report.scope_noted = true`]',
       '',
       '첫째 문단.',
+      '둘째 줄.',
       '',
       '[조건: `report.scope_noted = false`]',
       '',
-      '둘째 문단.',
+      '다른 문단.',
       '',
       '> **윤서하**',
       '> "…예."',
       '',
     ].join('\n');
     const [s] = parseChapter(md, 't.md');
+    expect(s.blocks.map((b) => b.kind)).toEqual(['narration', 'conditional', 'conditional', 'dialogue']);
     const cs = conds(s.blocks);
-    expect(cs).toHaveLength(2);
-    expect(cs[0].body).toEqual([{ kind: 'narration', text: '첫째 문단.', line: 5 }]);
-    expect(cs[1].body.map((b) => b.kind)).toEqual(['narration', 'dialogue']);
-    expect(s.blocks).toHaveLength(2);
+    expect(cs[0].standalone).toBe('block');
+    expect(cs[0].body).toEqual([{ kind: 'narration', text: '첫째 문단.\n둘째 줄.', line: 7 }]);
+    expect(cs[1].body).toHaveLength(1);
   });
 
-  it('standalone condition ends at --- and headings; heading conditionals nest by depth', () => {
+  it('(c) condition directly followed by a quote block (no blank) wraps that quote only', () => {
+    const md = [
+      '## [A-2] 진술',
+      '',
+      '앞.',
+      '',
+      '[조건: S1]',
+      '> **윤서하**',
+      '> "하나."',
+      '',
+      '[조건: S2]',
+      '> **윤서하**',
+      '> "둘."',
+      '',
+      '> **윤서하**',
+      '> "공통."',
+    ].join('\n');
+    const [s] = parseChapter(md, 't.md');
+    expect(s.blocks.map((b) => b.kind)).toEqual(['narration', 'conditional', 'conditional', 'dialogue']);
+    const cs = conds(s.blocks);
+    expect(cs[0].body).toHaveLength(1);
+    expect(cs[1].body).toHaveLength(1);
+    expect((s.blocks[3] as { text: string }).text).toBe('"공통."');
+  });
+
+  it('heading conditionals nest by depth and plain headings close them', () => {
     const md = [
       '## [1-1] a',
-      '[조건: X]',
       '가',
-      '---',
-      '나',
       '### [조건: A]',
       '다',
       '#### [조건: B]',
@@ -116,12 +204,37 @@ describe('parseChapter (inline cases)', () => {
       '바',
     ].join('\n');
     const [s] = parseChapter(md, 't.md');
-    expect(s.blocks.map((b) => b.kind)).toEqual(['conditional', 'narration', 'conditional', 'narration']);
-    const a = s.blocks[2] as Extract<Block, { kind: 'conditional' }>;
+    expect(s.blocks.map((b) => b.kind)).toEqual(['narration', 'conditional', 'narration']);
+    const a = s.blocks[1] as Extract<Block, { kind: 'conditional' }>;
     expect(a.depth).toBe(3);
     expect(a.body.map((b) => b.kind)).toEqual(['narration', 'conditional', 'conditional']);
-    expect((a.body[1] as Extract<Block, { kind: 'conditional' }>).body).toHaveLength(1);
-    expect((s.blocks[3] as { text: string }).text).toBe('바');
+    expect((s.blocks[2] as { text: string }).text).toBe('바');
+  });
+
+  it('date/place cards attach to the start of the following scene', () => {
+    const md = [
+      '## [4-5] 앞',
+      '',
+      '끝 문단.',
+      '',
+      '---',
+      '',
+      '> **1547년(명종 2) 음력 9월 20일 밤**',
+      '> 한양, 의금부 당상청 앞 회랑',
+      '',
+      '---',
+      '',
+      '## [4-6] 회랑',
+      '',
+      '본문.',
+    ].join('\n');
+    const [a, b] = parseChapter(md, 't.md');
+    expect(a.blocks).toEqual([{ kind: 'narration', text: '끝 문단.', line: 3 }]);
+    expect(b.blocks).toHaveLength(2);
+    expect(b.blocks[0]).toMatchObject({
+      kind: 'narration',
+      text: '**1547년(명종 2) 음력 9월 20일 밤**\n한양, 의금부 당상청 앞 회랑',
+    });
   });
 
   it('parses both choice-condition forms', () => {
@@ -195,6 +308,9 @@ describe('whole corpus', () => {
         scenes.flatMap((s) => s.blocks),
         (b) => {
           if (b.kind === 'clue') clues++;
+          if (b.kind === 'conditional' && b.standalone === 'block') {
+            expect(b.body.length, `${f}:${b.line} (c) condition must wrap one block`).toBe(1);
+          }
           if (b.kind === 'narration' || b.kind === 'system' || b.kind === 'clue') {
             expect(b.text.trim(), `${f}:${b.line} empty`).not.toBe('');
           }

@@ -7,8 +7,12 @@ export type Block =
       kind: 'conditional';
       condition: string;
       depth: 3 | 4;
-      /** true when written as a standalone `[조건: …]` line (not a ###/#### heading) */
-      standalone?: boolean;
+      /**
+       * Set when written as a standalone `[조건: …]` line (not a ###/#### heading):
+       * 'section' = first content under a heading, wraps that whole section;
+       * 'block' = wraps exactly the next block (paragraph or one `>` quote block).
+       */
+      standalone?: 'section' | 'block';
       body: Block[];
       line: number;
     }
