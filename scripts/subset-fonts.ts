@@ -1,37 +1,17 @@
 // Dev-time script: subsets @fontsource Noto Serif KR (400/700) and Noto Sans KR (400)
 // to the characters the game actually uses, writing woff2 files + fonts.css to src/assets/fonts/.
 // Run: npm run fonts   (re-run whenever story text changes; committed output)
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, usedChars } from './fontChars.ts';
 import subsetFont from 'subset-font';
 
-const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = join(ROOT, 'src/assets/fonts');
 const FACES: Array<{ pkg: string; family: string; weight: number }> = [
   { pkg: 'noto-serif-kr', family: 'Noto Serif KR', weight: 400 },
   { pkg: 'noto-serif-kr', family: 'Noto Serif KR', weight: 700 },
   { pkg: 'noto-sans-kr', family: 'Noto Sans KR', weight: 400 },
 ];
-
-function walk(dir: string, out: string[] = []): string[] {
-  for (const n of readdirSync(dir)) {
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) walk(p, out);
-    else if (['.ts', '.css', '.json', '.html'].includes(extname(p))) out.push(p);
-  }
-  return out;
-}
-
-function usedChars(): Set<number> {
-  const set = new Set<number>();
-  const add = (s: string) => { for (const ch of s) set.add(ch.codePointAt(0)!); };
-  for (let c = 0x20; c < 0x7f; c++) set.add(c);
-  add('·…—–‘’“”「」『』《》〈〉※▶◀●○■□◆◇★☆→←↑↓×÷±°℃');
-  for (const f of walk(join(ROOT, 'src'))) add(readFileSync(f, 'utf8'));
-  add(readFileSync(join(ROOT, 'index.html'), 'utf8'));
-  set.delete(0x0a); set.delete(0x0d); set.delete(0x09);
-  return set;
-}
 
 function parseRange(r: string): Array<[number, number]> {
   return r.split(',').map((t) => {

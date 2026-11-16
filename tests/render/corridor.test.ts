@@ -25,7 +25,7 @@ describe('corridor scene', () => {
     const chars = mod.defaultCharacters ?? [];
     expect(chars.map((c) => c.id).sort()).toEqual(['jeong', 'yun']);
     for (const c of chars) {
-      expect(c.portrait).toMatch(/^data:image\/svg\+xml|portraits\/placeholder_(jeong|yun)\.svg$/);
+      expect(c.portrait.startsWith('data:image/svg+xml')).toBe(true);
       expect(mod.slots?.[c.slot]).toBeDefined();
     }
   });
