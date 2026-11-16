@@ -31,6 +31,7 @@ export const INK_VARIABLES: Record<string, 'bool' | 'string' | 'int'> = {
   axis3_solved: 'bool',
   axis4_solved: 'bool',
   report_evidence_K08: 'bool',
+  ch2_read_K02: 'bool',
 };
 
 const DEFAULT_MAP_PATH = new URL('../../story/conditions.map.yaml', import.meta.url);

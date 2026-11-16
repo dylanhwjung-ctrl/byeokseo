@@ -39,7 +39,12 @@ describe('resolveCondition', () => {
     const map = { '정공 ① · 정공 ② · 대체 A (방패가 무너진 뒤 공통)': 'ch2_shield != "held"' };
     expect(r('정공 ① · 정공 ② · 대체 A (방패가 무너진 뒤 공통)', map)).toBe('ch2_shield != "held"');
   });
+  it('default map resolves 2-3 K02 read conditions', () => {
+    expect(r('K02를 2-2에서 읽음')).toBe('K02 && ch2_read_K02');
+    expect(r('K02가 없거나 2-2에서 읽지 않음')).toBe('not K02 || not ch2_read_K02');
+  });
   it('declares variables', () => {
+    expect(INK_VARIABLES.ch2_read_K02).toBe('bool');
     expect(INK_VARIABLES.K31).toBe('bool');
     expect(INK_VARIABLES.key).toBe('string');
     expect(INK_VARIABLES.axes_solved).toBe('int');

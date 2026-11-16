@@ -2,3 +2,5 @@
 # Only for phrases whose meaning is stated in their own parenthetical.
 "대체 B (`ch2_shield == held`)": 'ch2_shield == "held"'
 "정공 ① · 정공 ② · 대체 A (`ch2_shield != held`)": 'ch2_shield != "held"'
+"K02가 없거나 2-2에서 읽지 않음": 'not K02 || not ch2_read_K02'
+"K02를 2-2에서 읽음": 'K02 && ch2_read_K02'
