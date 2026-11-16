@@ -21,8 +21,14 @@ export interface Location {
    * Default: flat at the spawn height (0).
    */
   floorAt?(x: number, z: number): number;
-  /** Render shadow maps (lights with `castShadow`, meshes with cast / receiveShadow). Default off. */
-  shadows?: boolean;
+  /**
+   * Shadow maps (lights with `castShadow`, meshes with cast / receiveShadow). Default off.
+   * `true`: redrawn every frame. `'static'`: drawn once when the location is set, then only when
+   * `takeShadowUpdate` says something that casts a shadow moved (or `World.requestShadowUpdate`).
+   */
+  shadows?: boolean | 'static';
+  /** Static shadows: true (once) after a shadow caster moved, so the map is redrawn next frame. */
+  takeShadowUpdate?(): boolean;
   interactables: Interactable[];
   update?(dt: number): void;
   /** Extra cleanup; the World already disposes geometry / materials / textures of what `build` added. */
@@ -92,6 +98,7 @@ export class World {
   /** Label text the overlay currently shows; undefined = overlay needs a full refresh. */
   private shownLabel: string | null | undefined = undefined;
   private fatalReported = false;
+  private shadowUpdatePending = false;
   private readonly cleanup: (() => void)[] = [];
 
   constructor(opts?: { palette?: Palette }) {
@@ -129,6 +136,7 @@ export class World {
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1);
     renderer.setClearColor(0xffffff, 1);
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer = renderer;
     this.host = host;
 
@@ -149,7 +157,6 @@ export class World {
     on(canvas, 'click', () => this.onClick());
 
     this.fp.attach(canvas);
-    this.applyShadows();
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
@@ -167,7 +174,7 @@ export class World {
     this.added = this.sceneRef.children.filter((c) => !before.has(c));
     this.current = loc;
     this.pass.setLayer(loc.layer);
-    this.applyShadows();
+    this.shadowUpdatePending = true;
     this.fp.colliders = loc.colliders;
     this.fp.floorAt = loc.floorAt ? (x, z) => loc.floorAt!(x, z) : null;
     this.fp.place(loc.spawn.pos, loc.spawn.yaw);
@@ -239,7 +246,10 @@ export class World {
     if (this.mode === 'fp') this.interact.update(this.cameraRef);
     this.pass.setHighlight(this.interact.hovered?.object ?? null);
     this.syncOverlay();
-    if (this.renderer) this.pass.render(this.renderer, this.sceneRef, this.cameraRef);
+    if (this.renderer) {
+      this.syncShadowMap(this.renderer.shadowMap);
+      this.pass.render(this.renderer, this.sceneRef, this.cameraRef);
+    }
   }
 
   /**
@@ -247,6 +257,8 @@ export class World {
    * caught and reported like a frame error (logged, `onFatal`). Returns whether something was used.
    */
   useHovered(): boolean {
+    // A failed world stays still: nothing more is used.
+    if (this.fatalReported) return false;
     try {
       return this.interact.use();
     } catch (err) {
@@ -256,7 +268,7 @@ export class World {
   }
 
   private onClick(): void {
-    if (this.mode !== 'fp') return;
+    if (this.mode !== 'fp' || this.fatalReported) return;
     this.useHovered();
     // Using something may have switched to 'inspect'; only then is the pointer left free.
     if (this.mode === 'fp' && !this.fatalReported) this.fp.lock();
@@ -270,11 +282,23 @@ export class World {
     for (const cb of this.fatalCbs) cb(err);
   }
 
-  private applyShadows(): void {
-    const r = this.renderer;
-    if (!r) return;
-    r.shadowMap.enabled = !!this.current?.shadows;
-    r.shadowMap.type = THREE.PCFShadowMap;
+  /** Redraws a static shadow map on the next frame. */
+  requestShadowUpdate(): void {
+    this.shadowUpdatePending = true;
+  }
+
+  /**
+   * Applies the current location's shadow setting to a renderer's shadow map (called every
+   * frame before rendering): enabled, automatic or on demand, and a pending redraw.
+   */
+  syncShadowMap(sm: { enabled: boolean; autoUpdate: boolean; needsUpdate: boolean }): void {
+    const loc = this.current;
+    const mode = loc?.shadows ?? false;
+    sm.enabled = mode !== false;
+    sm.autoUpdate = mode === true;
+    if (loc?.takeShadowUpdate?.()) this.shadowUpdatePending = true;
+    if (mode === 'static' && this.shadowUpdatePending) sm.needsUpdate = true;
+    this.shadowUpdatePending = false;
   }
 
   private resize(): void {

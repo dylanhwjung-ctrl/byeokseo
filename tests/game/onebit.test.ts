@@ -136,4 +136,47 @@ describe('OneBitPass layers', () => {
     }
     pass.dispose();
   });
+
+  it('the normal pass never re-renders the shadow map; the colour pass does; autoUpdate is restored', () => {
+    const pass = new OneBitPass();
+    const { w, h } = pass.layout;
+    let target: THREE.WebGLRenderTarget | null = null;
+    const shadowMap = { enabled: true, autoUpdate: true, needsUpdate: false };
+    const seen: { target: THREE.WebGLRenderTarget | null; auto: boolean; needs: boolean }[] = [];
+    const renderer = {
+      shadowMap,
+      getDrawingBufferSize: (v: THREE.Vector2) => v.set(w, h),
+      setPixelRatio() {},
+      setSize() {},
+      getClearColor: (c: THREE.Color) => c,
+      getClearAlpha: () => 1,
+      setClearColor() {},
+      setRenderTarget: (t: THREE.WebGLRenderTarget | null) => (target = t),
+      render: () => seen.push({ target, auto: shadowMap.autoUpdate, needs: shadowMap.needsUpdate }),
+    } as unknown as THREE.WebGLRenderer;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    pass.setLayer('present');
+
+    // Automatic updates: on for the colour pass, off for the normal pass, restored after.
+    pass.render(renderer, scene, camera);
+    const color = seen.find((c) => c.target === pass.colorTarget)!;
+    const normal = seen.find((c) => c.target === pass.normalTarget)!;
+    expect(color.auto).toBe(true);
+    expect(normal.auto).toBe(false);
+    expect(normal.needs).toBe(false);
+    expect(shadowMap.autoUpdate).toBe(true);
+
+    // On demand: a requested update is seen by the colour pass only.
+    seen.length = 0;
+    shadowMap.autoUpdate = false;
+    shadowMap.needsUpdate = true;
+    pass.render(renderer, scene, camera);
+    expect(seen.find((c) => c.target === pass.colorTarget)!.needs).toBe(true);
+    const n2 = seen.find((c) => c.target === pass.normalTarget)!;
+    expect(n2.needs).toBe(false);
+    expect(n2.auto).toBe(false);
+    expect(shadowMap.autoUpdate).toBe(false);
+    pass.dispose();
+  });
 });

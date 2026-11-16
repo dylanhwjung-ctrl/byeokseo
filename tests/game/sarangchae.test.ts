@@ -179,4 +179,23 @@ describe('createSarangchae', () => {
     loc.dispose!();
     expect(freed).toBeGreaterThan(10);
   });
+
+  it('static shadows: an update is asked for after a pose change or a 문갑 door move, once each', () => {
+    const { loc } = built();
+    expect(loc.shadows).toBe('static');
+    expect(SARANGCHAE.shadowMapSize).toBe(1024);
+    loc.takeShadowUpdate!();
+    expect(loc.takeShadowUpdate!()).toBe(false);
+    loc.setJeongPose('pouringTea');
+    expect(loc.takeShadowUpdate!()).toBe(true);
+    expect(loc.takeShadowUpdate!()).toBe(false);
+    loc.setMungapOpen(1);
+    expect(loc.mungapDoor.rotation.y).toBeGreaterThan(1.5);
+    expect(loc.takeShadowUpdate!()).toBe(true);
+    expect(loc.takeShadowUpdate!()).toBe(false);
+    // Turning the door directly (an animation) is noticed too.
+    loc.mungapDoor.rotation.y = 0.4;
+    expect(loc.takeShadowUpdate!()).toBe(true);
+    expect(loc.takeShadowUpdate!()).toBe(false);
+  });
 });

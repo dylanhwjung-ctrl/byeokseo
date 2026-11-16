@@ -563,6 +563,9 @@ export class OneBitPass {
     // Layer LAYER_NO_OUTLINE_NO_RAY (fog faces, fog volumes) is drawn in colour only: it stays
     // out of the normal pass, so it adds no outline and never shows in the hover mask.
     const savedMask = camera.layers.mask;
+    // The normal pass never samples shadows: it must not re-render the shadow map either.
+    const shadowMap = renderer.shadowMap as THREE.WebGLRenderer['shadowMap'] | undefined;
+    const savedAutoUpdate = shadowMap?.autoUpdate;
     try {
       camera.layers.enable(LAYER_NO_OUTLINE_NO_RAY);
       renderer.setRenderTarget(this.colorTarget);
@@ -572,6 +575,10 @@ export class OneBitPass {
         camera.layers.disable(LAYER_NO_OUTLINE_NO_RAY);
         scene.background = null;
         scene.overrideMaterial = this.normalMaterial;
+        if (shadowMap) {
+          shadowMap.autoUpdate = false;
+          shadowMap.needsUpdate = false;
+        }
         this.maskUniform.value = 0;
         this.normalMaterial.uniformsNeedUpdate = true;
         // Alpha 0 = not the hovered object.
@@ -580,6 +587,8 @@ export class OneBitPass {
         renderer.render(scene, camera);
       }
     } finally {
+      // needsUpdate is not restored: the colour pass has taken any requested update.
+      if (shadowMap && savedAutoUpdate !== undefined) shadowMap.autoUpdate = savedAutoUpdate;
       camera.layers.mask = savedMask;
       scene.fog = fog;
       scene.background = background;

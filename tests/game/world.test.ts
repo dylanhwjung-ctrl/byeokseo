@@ -98,4 +98,64 @@ describe('World.setLocation', () => {
     expect(world.fp.pos.y).toBe(0);
     world.dispose();
   });
+
+  it('after a fatal error, using does nothing (no repeated onUse side effects)', () => {
+    const world = new World();
+    const { loc } = makeLocation('a', 'present', []);
+    let uses = 0;
+    loc.interactables[0].onUse = () => {
+      uses++;
+      throw new Error('boom');
+    };
+    world.setLocation(loc);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    world.interact.hovered = loc.interactables[0];
+    expect(world.useHovered()).toBe(false);
+    expect(world.useHovered()).toBe(false);
+    expect(uses).toBe(1);
+    err.mockRestore();
+    world.dispose();
+  });
+
+  it('shadow maps: off by default, automatic for shadows: true, on demand for static', () => {
+    const world = new World();
+    const sm = { enabled: false, autoUpdate: true, needsUpdate: false };
+    const plain = makeLocation('a', 'present', []).loc;
+    world.setLocation(plain);
+    world.syncShadowMap(sm);
+    expect(sm.enabled).toBe(false);
+
+    const live = makeLocation('b', 'present', []).loc;
+    live.shadows = true;
+    world.setLocation(live);
+    world.syncShadowMap(sm);
+    expect(sm).toMatchObject({ enabled: true, autoUpdate: true });
+
+    let dirty = false;
+    const still = makeLocation('c', 'present', []).loc;
+    still.shadows = 'static';
+    still.takeShadowUpdate = () => {
+      const d = dirty;
+      dirty = false;
+      return d;
+    };
+    world.setLocation(still);
+    world.syncShadowMap(sm);
+    // Rendered once for the new location...
+    expect(sm).toEqual({ enabled: true, autoUpdate: false, needsUpdate: true });
+    sm.needsUpdate = false; // (the renderer clears it after drawing the map)
+    world.syncShadowMap(sm);
+    expect(sm.needsUpdate).toBe(false);
+    // ...then only when the location says something moved, or when asked.
+    dirty = true;
+    world.syncShadowMap(sm);
+    expect(sm.needsUpdate).toBe(true);
+    sm.needsUpdate = false;
+    world.syncShadowMap(sm);
+    expect(sm.needsUpdate).toBe(false);
+    world.requestShadowUpdate();
+    world.syncShadowMap(sm);
+    expect(sm.needsUpdate).toBe(true);
+    world.dispose();
+  });
 });

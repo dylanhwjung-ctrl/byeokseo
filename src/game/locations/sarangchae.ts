@@ -46,11 +46,15 @@ export const SARANGCHAE = {
   seat: { x: 0, z: -1.65 },
   host: { x: 0, z: -3.25, cushion: 0.1 },
   spawn: { x: 0, z: 7.6 },
+  /** The sun's shadow map (static: drawn on demand). */
+  shadowMapSize: 1024,
 } as const;
 
 const DEG = Math.PI / 180;
 const { hall: HALL, step: STEP, yard: YARD, table: TABLE, seat: SEAT, host: HOST } = SARANGCHAE;
 const TABLE_TOP = HALL.floorY + TABLE.height;
+/** 문갑 door angle when wide open (radians). */
+const MUNGAP_OPEN = 1.7;
 /** Rafter slope (rise per metre) from the eave purlin up to the ridge. */
 const SLOPE = (HALL.ridgeTopY - HALL.purlinTopY) / (HALL.pillarZ - HALL.ridgeZ);
 /** Height of the rafter line (its underside) at depth z, front or back slope. */
@@ -67,9 +71,13 @@ const G = {
   void: 0.1,
   wood: 0.55,
   woodDark: 0.26,
-  maru: 0.52,
-  maruLine: 0.34,
+  maru: 0.3,
+  maruLine: 0.18,
   plaster: 0.86,
+  /** The 대청's back wall: old plaster in shade, a mid tone so the white robe stands out against it. */
+  backWall: 0.3,
+  screenPaper: 0.26,
+  tableWood: 0.66,
   paper: 0.92,
   lattice: 0.38,
   boards: 0.62,
@@ -78,7 +86,7 @@ const G = {
   lacquer: 0.24,
   brass: 0.88,
   porcelain: 0.95,
-  pot: 0.62,
+  pot: 0.28,
   cushion: 0.2,
   boryo: 0.3,
   screenFrame: 0.2,
@@ -261,9 +269,9 @@ function makeCup(name: string): THREE.Mesh {
 function makeTable(): THREE.Group {
   const kit = new Kit();
   const { width: w, depth: d, height: h } = TABLE;
-  kit.span(G.woodDark, -w / 2, w / 2, h - 0.035, h, -d / 2, d / 2);
-  kit.span(G.woodDark, -w / 2 + 0.03, w / 2 - 0.03, h - 0.08, h - 0.035, -d / 2 + 0.03, d / 2 - 0.03);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.span(G.woodDark, sx * (w / 2 - 0.07) - 0.022, sx * (w / 2 - 0.07) + 0.022, 0, h - 0.08, sz * (d / 2 - 0.06) - 0.022, sz * (d / 2 - 0.06) + 0.022);
+  kit.span(G.tableWood, -w / 2, w / 2, h - 0.035, h, -d / 2, d / 2);
+  kit.span(G.tableWood, -w / 2 + 0.03, w / 2 - 0.03, h - 0.08, h - 0.035, -d / 2 + 0.03, d / 2 - 0.03);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.span(G.tableWood, sx * (w / 2 - 0.07) - 0.022, sx * (w / 2 - 0.07) + 0.022, 0, h - 0.08, sz * (d / 2 - 0.06) - 0.022, sz * (d / 2 - 0.06) + 0.022);
   const g = kit.build('table');
   g.position.set(TABLE.x, HALL.floorY, TABLE.z);
   return g;
@@ -286,7 +294,7 @@ function makeLamp(): THREE.Group {
 /**
  * 문갑: a long low document chest of dark lacquered wood with brass fittings. Two drawers on the
  * left, a hinged door on the right (`mungapDoor`, hinged on its right edge: rotation.y 0 = closed,
- * about 1.8 = wide open). Front faces +z.
+ * 1.7 = wide open). Front faces +z.
  */
 function makeMungap(): { mungap: THREE.Group; door: THREE.Group } {
   const w = 1.1;
@@ -360,11 +368,18 @@ export type Sarangchae = Location & {
   setExitEnabled(on: boolean): void;
   /** Poses 정언각 and moves the teapot with him (on the table, or in his hand over the guest cup). */
   setJeongPose(p: JeongPose): void;
+  /** Opens the 문갑 door: 0 = closed, 1 = wide open (turning `mungapDoor` directly also works). */
+  setMungapOpen(amount: number): void;
+  /** Static shadows: true once after 정언각, the teapot or the 문갑 door moved. */
+  takeShadowUpdate(): boolean;
 };
 
 /** `onSit` / `onExit` run when the cushion ("앉기") / the gate ("나가기") is used. */
 export function createSarangchae(opts: { onSit?: () => void; onExit?: () => void } = {}): Sarangchae {
   let exitEnabled = false;
+  /** Static shadows: something that casts a shadow moved since the last `takeShadowUpdate`. */
+  let shadowDirty = true;
+  let doorSeen = NaN;
 
   const jeong = createFigure({ id: 'jeong', height: 1.68, build: 'broad', hat: 'none', robe: 'dopo', face: 'plain', beard: true });
   jeong.root.position.set(HOST.x, HALL.floorY + HOST.cushion, HOST.z);
@@ -409,6 +424,7 @@ export function createSarangchae(opts: { onSit?: () => void; onExit?: () => void
       teapot.position.set(TABLE.x - 0.24, TABLE_TOP, TABLE.z - 0.08);
       teapot.quaternion.setFromEuler(new THREE.Euler(0, -15 * DEG, 0));
     }
+    shadowDirty = true;
   };
   setJeongPose('seatedTea');
 
@@ -451,7 +467,7 @@ export function createSarangchae(opts: { onSit?: () => void; onExit?: () => void
   const loc: Sarangchae = {
     id: 'sarangchae',
     layer: 'present',
-    shadows: true,
+    shadows: 'static',
     colliders,
     spawn: { pos: { x: SARANGCHAE.spawn.x, y: 0, z: SARANGCHAE.spawn.z }, yaw: 0 },
     floorAt,
@@ -470,6 +486,16 @@ export function createSarangchae(opts: { onSit?: () => void; onExit?: () => void
       exitEnabled = on;
     },
     setJeongPose,
+    setMungapOpen: (amount) => {
+      mungapDoor.rotation.y = THREE.MathUtils.clamp(amount, 0, 1) * MUNGAP_OPEN;
+    },
+    takeShadowUpdate: () => {
+      const door = mungapDoor.rotation.y;
+      const moved = shadowDirty || door !== doorSeen;
+      shadowDirty = false;
+      doorSeen = door;
+      return moved;
+    },
     build(scene) {
       const root = new THREE.Group();
       root.name = 'sarangchae';
@@ -480,6 +506,7 @@ export function createSarangchae(opts: { onSit?: () => void; onExit?: () => void
       });
       scene.add(root);
       addLights(scene);
+      shadowDirty = true;
       scene.background = new THREE.Color(1, 1, 1);
       scene.fog = new THREE.FogExp2(0xffffff, 0.012);
     },
@@ -497,7 +524,7 @@ function addLights(scene: THREE.Scene): void {
   sun.target.position.set(0, 0, 1);
   sun.position.copy(sun.target.position).addScaledVector(dir, 25);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(SARANGCHAE.shadowMapSize, SARANGCHAE.shadowMapSize);
   const cam = sun.shadow.camera;
   cam.left = -12;
   cam.right = 12;
@@ -510,7 +537,7 @@ function addLights(scene: THREE.Scene): void {
   const sky = new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.3);
   // 마당 반사광: the sunlit yard throws light up and into the hall (no shadows: it is a fill),
   // lighting what faces the yard - the back wall, 정언각's face, the undersides of the eaves.
-  const bounce = new THREE.DirectionalLight(0xffffff, 1.0);
+  const bounce = new THREE.DirectionalLight(0xffffff, 1.6);
   bounce.position.set(0, -0.35, 1).multiplyScalar(20);
   bounce.target.position.set(0, 0, 0);
   scene.add(sun, sun.target, sky, bounce, bounce.target);
@@ -559,7 +586,7 @@ function buildArchitecture(): THREE.Group {
   // Back wall of the 대청: plaster in a dark timber frame.
   const bz0 = HALL.backZ - 0.2;
   const bz1 = HALL.backZ;
-  kit.span(G.plaster, -hw, hw, fy, HALL.beamY, bz0, bz1 - 0.02);
+  kit.span(G.backWall, -hw, hw, fy, HALL.beamY, bz0, bz1 - 0.02);
   for (const [y0, y1] of [
     [fy, fy + 0.12],
     [1.55, 1.63],
@@ -723,7 +750,7 @@ function buildFurnishings(): THREE.Group {
     kit.span(G.screenFrame, -w, w, ph - 0.05, ph, -0.02, 0.02);
     kit.span(G.screenFrame, -w, -w + 0.035, 0, ph, -0.02, 0.02);
     kit.span(G.screenFrame, w - 0.035, w, 0, ph, -0.02, 0.02);
-    kit.span(G.paper, -w + 0.035, w - 0.035, 0.12, ph - 0.05, -0.012, 0.012);
+    kit.span(G.screenPaper, -w + 0.035, w - 0.035, 0.12, ph - 0.05, -0.012, 0.012);
     const sx = (i % 3) * 0.04 - 0.04;
     kit.span(G.ink, sx - 0.008, sx + 0.008, 0.25, ph - 0.25 - (i % 2) * 0.2, 0.012, 0.02);
     for (const [ly, dx] of [

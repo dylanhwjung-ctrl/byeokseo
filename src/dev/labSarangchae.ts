@@ -48,7 +48,7 @@ export async function runSarangchaeLab(app: HTMLElement): Promise<void> {
   let exit = params.get('exit') === '1';
   loc.setExitEnabled(exit);
   let open = params.get('mungap') === '1';
-  loc.mungapDoor.rotation.y = open ? 1.7 : 0;
+  loc.setMungapOpen(open ? 1 : 0);
 
   await world.mount(app);
   world.setLocation(loc);
@@ -85,7 +85,7 @@ export async function runSarangchaeLab(app: HTMLElement): Promise<void> {
       loc.setExitEnabled(exit);
     } else if (ev.code === 'KeyM') {
       open = !open;
-      loc.mungapDoor.rotation.y = open ? 1.7 : 0;
+      loc.setMungapOpen(open ? 1 : 0);
     }
   });
 
