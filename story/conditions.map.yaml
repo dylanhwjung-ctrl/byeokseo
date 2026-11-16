@@ -4,3 +4,5 @@
 "정공 ① · 정공 ② · 대체 A (`ch2_shield != held`)": 'ch2_shield != "held"'
 "K02가 없거나 2-2에서 읽지 않음": 'not K02 || not ch2_read_K02'
 "K02를 2-2에서 읽음": 'K02 && ch2_read_K02'
+# 4-2+: O1 · R1 only on the path where the shield held in ch. 2 (the parenthetical is part of the condition).
+"분기 키 O1 · R1 (2장에서 방패가 유지되었던 경로 `ch2_shield = held` 전용)": '(key == "O1" || key == "R1") && ch2_shield == "held"'

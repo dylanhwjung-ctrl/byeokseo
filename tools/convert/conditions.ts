@@ -50,13 +50,37 @@ function defaultMap(): Record<string, string> {
 type Kind = 'key' | 'ending' | 'expr';
 interface Item { kind: Kind; expr: string }
 
-const stripParens = (s: string): string => {
+/**
+ * Allowed literal values of the enumerated string variables. A condition comparing one of them with
+ * anything else is a typo (or a new value nobody wired up) and must fail the conversion.
+ * `ch2_shield = broken_*` is the prefix form of the two broken_* values.
+ */
+export const ALLOWED_VALUES: Record<string, readonly string[]> = {
+  key: ['S1', 'S2', 'O1', 'O2', 'R1', 'R2', 'X'],
+  ending: ['A', 'B'],
+  ch2_shield: ['held', 'broken_by_player', 'broken_by_doegyeom'],
+  ch3_choice: ['clerk', 'park'],
+  ch4_hypothesis: ['preplanned', 'opportunistic', 'none'],
+};
+
+/** A parenthetical with one of these is itself a condition: dropping it would silently widen the branch. */
+const CONDITION_IN_PARENS = /`|보유|없음|분기\s*키|결말/;
+
+/**
+ * Removes parentheticals (innermost first) — they are descriptions. Returns undefined when a removed
+ * parenthetical carries condition syntax; such phrases need an exact entry in story/conditions.map.yaml.
+ */
+const stripParens = (s: string): string | undefined => {
   let prev: string;
+  let carriesCondition = false;
   do {
     prev = s;
-    s = s.replace(/\([^()]*\)/g, '');
+    s = s.replace(/\([^()]*\)/g, (m) => {
+      if (CONDITION_IN_PARENS.test(m)) carriesCondition = true;
+      return '';
+    });
   } while (s !== prev);
-  return s.trim();
+  return carriesCondition ? undefined : s.trim();
 };
 
 const clean = (v: string) => v.trim().replace(/^[`"'“”]+|[`"'“”]+$/g, '');
@@ -80,6 +104,8 @@ function parseBacktick(body: string): string | undefined {
   const op = m[2] === '!=' ? '!=' : '==';
   const val = clean(m[3]);
   if (name === 'ch2_shield' && val === 'broken_*') return op === '==' ? 'ch2_shield ? "broken"' : 'not (ch2_shield ? "broken")';
+  const allowed = ALLOWED_VALUES[name];
+  if (allowed && !allowed.includes(val)) return undefined;
   const range = val.match(/^(\d+)~(\d+)$/);
   if (range && INK_VARIABLES[name] === 'int') return `${name} >= ${range[1]} && ${name} <= ${range[2]}`;
   if (INK_VARIABLES[name] === 'bool' && !/^(true|false)$/.test(val)) return undefined;
@@ -95,7 +121,7 @@ function parseItem(item: string): Item[] | undefined {
     const e = parseBacktick(m[1]);
     return e ? [{ kind: 'expr', expr: e }] : undefined;
   }
-  m = t.match(/^(?:분기\s*키\s+)?([SORX]\d?)$/);
+  m = t.match(/^(?:분기\s*키\s+)?(S[12]|O[12]|R[12]|X)$/);
   if (m) return [{ kind: 'key', expr: `key == "${m[1]}"` }];
   m = t.match(/^결말\s+([AB])$/);
   if (m) return [{ kind: 'ending', expr: `ending == "${m[1]}"` }];
@@ -116,6 +142,7 @@ export function resolveCondition(
   if (Object.prototype.hasOwnProperty.call(map, text)) return map[text];
 
   const stripped = stripParens(text);
+  if (stripped === undefined) throw fail();
   // "분기 키 S1 · S2" : the prefix applies to following bare keys too
   const parts = stripped.split('·').map((p) => p.trim()).filter(Boolean);
   if (parts.length === 0) throw fail();
