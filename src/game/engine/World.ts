@@ -37,6 +37,8 @@ export interface Location {
 
 export type InputMode = 'fp' | 'inspect';
 export type CameraOverride = (camera: THREE.PerspectiveCamera, dt: number) => void;
+/** A canvas click that used nothing. Return false to leave the pointer free (no pointer lock). */
+export type ClickHandler = () => boolean | void;
 
 /** Camera and loop constants. */
 export const WORLD = {
@@ -92,6 +94,7 @@ export class World {
   private mode: InputMode = 'fp';
   private override: CameraOverride | null = null;
   private fatalCbs: ((e: Error) => void)[] = [];
+  private clickHandler: ClickHandler | null = null;
   private raf = 0;
   private last = 0;
   private running = false;
@@ -198,6 +201,14 @@ export class World {
     this.override = fn;
   }
 
+  /**
+   * Called on a canvas click (in 'fp') that used no interactable, e.g. to advance a dialogue line.
+   * An exception it throws is reported like a frame error.
+   */
+  setClickHandler(fn: ClickHandler | null): void {
+    this.clickHandler = fn;
+  }
+
   onFatal(cb: (e: Error) => void): void {
     this.fatalCbs.push(cb);
   }
@@ -269,9 +280,16 @@ export class World {
 
   private onClick(): void {
     if (this.mode !== 'fp' || this.fatalReported) return;
-    this.useHovered();
+    let lock = true;
+    if (!this.useHovered() && this.clickHandler && !this.fatalReported) {
+      try {
+        lock = this.clickHandler() !== false;
+      } catch (err) {
+        this.fatal(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
     // Using something may have switched to 'inspect'; only then is the pointer left free.
-    if (this.mode === 'fp' && !this.fatalReported) this.fp.lock();
+    if (lock && this.mode === 'fp' && !this.fatalReported) this.fp.lock();
   }
 
   private fatal(err: Error): void {

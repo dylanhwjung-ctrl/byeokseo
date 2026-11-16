@@ -258,6 +258,89 @@ describe('dialogue', () => {
   });
 });
 
+describe('dialogue controls for the game', () => {
+  it('advance() does what a click on the box does (finish typing, then next line)', () => {
+    vi.useFakeTimers();
+    try {
+      const f = fake();
+      const ui = mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, { typeSpeed: 10 });
+      mounted.push(ui);
+      f.bus.emit(line('가나다라마'));
+      ui.advance();
+      expect(q(f.root, '.dialogue-text').textContent).toBe('가나다라마');
+      expect(f.runtime.advance).not.toHaveBeenCalled();
+      ui.advance();
+      expect(f.runtime.advance).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('advance() does nothing while choices are shown or after the end', () => {
+    const f = fake();
+    const ui = mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, { typeSpeed: 0 });
+    mounted.push(ui);
+    f.bus.emit({ type: 'choices', options: [{ index: 0, text: '가' }] });
+    ui.advance();
+    f.bus.emit({ type: 'end' });
+    ui.advance();
+    expect(f.runtime.advance).not.toHaveBeenCalled();
+  });
+
+  it('waiting is true only while a shown line waits for the player; choosing while choices are up', () => {
+    const f = fake();
+    const ui = mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, { typeSpeed: 0 });
+    mounted.push(ui);
+    expect(ui.waiting).toBe(false);
+    f.bus.emit(line('하나'));
+    expect(ui.waiting).toBe(true);
+    expect(ui.choosing).toBe(false);
+    f.bus.emit({ type: 'choices', options: [{ index: 0, text: '가' }] });
+    expect(ui.waiting).toBe(false);
+    expect(ui.choosing).toBe(true);
+    f.bus.emit(line('둘'));
+    expect(ui.choosing).toBe(false);
+    ui.setHidden(true);
+    expect(ui.waiting).toBe(false);
+  });
+
+  it('setHidden hides the box and choices; a new line shows the box again', () => {
+    const f = fake();
+    const ui = mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, { typeSpeed: 0 });
+    mounted.push(ui);
+    f.bus.emit(line('하나'));
+    ui.setHidden(true);
+    expect(q(f.root, '.dialogue-box').hidden).toBe(true);
+    key(' ');
+    q(f.root, '.dialogue-box').click();
+    expect(f.runtime.advance).not.toHaveBeenCalled();
+    ui.setHidden(false);
+    expect(q(f.root, '.dialogue-box').hidden).toBe(false);
+    ui.setHidden(true);
+    f.bus.emit(line('둘'));
+    expect(q(f.root, '.dialogue-box').hidden).toBe(false);
+    expect(q(f.root, '.dialogue-text').textContent).toBe('둘');
+  });
+
+  it('one-bit box: paper panel, ink text, 2px ink border, no rounded corners or shadows; ink name tab', () => {
+    const css = readFileSync('src/ui/styles.css', 'utf8');
+    const rootBlock = /:root\s*\{[^}]*\}/.exec(css)![0];
+    expect(rootBlock).toMatch(/--hanji:\s*#e9e1cf/i);
+    expect(rootBlock).toMatch(/--ink:\s*#16130f/i);
+    const box = /\.dialogue-box\s*\{[^}]*\}/.exec(css)![0];
+    expect(box).toMatch(/background:\s*var\(--hanji\)/);
+    expect(box).toMatch(/border:\s*2px solid var\(--ink\)/);
+    expect(box).not.toMatch(/border-radius:\s*[1-9]/);
+    expect(box).not.toMatch(/box-shadow:(?!\s*none)/);
+    const plate = /\.name-plate\s*\{[^}]*\}/.exec(css)![0];
+    expect(plate).toMatch(/background:\s*var\(--ink\)/);
+    expect(plate).toMatch(/color:\s*var\(--hanji\)/);
+    expect(plate).not.toMatch(/border-radius:\s*[1-9]/);
+    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
+    expect(css).not.toMatch(/(box|text)-shadow:(?!\s*none)/);
+  });
+});
+
 describe('with real story', () => {
   it('scene 1-1 shows 정언각 name plate on his first line', () => {
     const bus = new EventBus<StoryEvent>();

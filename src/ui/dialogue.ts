@@ -14,7 +14,21 @@ export type UIOptions = {
 
 const DEFAULT_CPS = 40;
 
+/** What the dialogue drives: the story runtime, or a gate in front of it (the chapter flow). */
+export type StoryPort = Pick<StoryRuntime, 'advance' | 'choose'>;
+
 export interface MountedUI {
+  /** The player's "next": finishes a typing line, else advances the story (as a click on the box). */
+  advance(): void;
+  /** True while a shown line waits for the player's "next" (not during choices, the end or when hidden). */
+  readonly waiting: boolean;
+  /** True while choices are shown (and not hidden). */
+  readonly choosing: boolean;
+  /**
+   * Hides the box and choices and ignores input (e.g. while another screen is open, or the player
+   * walks). The next line or choices from the story show them again.
+   */
+  setHidden(hidden: boolean): void;
   /** Removes the document key listener, the box click listener and the bus subscription. */
   dispose(): void;
 }
@@ -42,7 +56,7 @@ function prefersReducedMotion(): boolean {
 
 export function mountUI(
   root: HTMLElement,
-  runtime: StoryRuntime,
+  runtime: StoryPort,
   bus: EventBus<StoryEvent>,
   options: UIOptions = {},
 ): MountedUI {
@@ -86,6 +100,8 @@ export function mountUI(
   let total = 0;
   let shown = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let suppressed = false;
+  let hasLine = false;
 
   function stopTimer(): void {
     if (timer !== null) clearInterval(timer);
@@ -121,6 +137,8 @@ export function mountUI(
     choices.hide();
     endEl.hidden = true; // a jump (debug) can restart the story after the end
     stopTimer();
+    suppressed = false;
+    hasLine = true;
     box.hidden = false;
     box.classList.toggle('system', system);
     if (system) {
@@ -158,6 +176,8 @@ export function mountUI(
       shown = total;
       paint();
       mode = 'choices';
+      suppressed = false;
+      box.hidden = !hasLine;
       endEl.hidden = true;
       choices.show(e.options);
     } else if (e.type === 'end') {
@@ -169,6 +189,7 @@ export function mountUI(
   });
 
   function onAdvanceInput(): void {
+    if (suppressed) return;
     if (mode === 'typing') finishTyping();
     else if (mode === 'idle') runtime.advance();
   }
@@ -180,6 +201,7 @@ export function mountUI(
     // A focused choice button (after Tab or a click) must not swallow the number keys.
     const onChoice = ev.target instanceof Element && ev.target.closest('.choice') !== null;
     if (isOwnedByControl(ev.target) && !(onChoice && mode === 'choices' && /^[1-9]$/.test(ev.key))) return;
+    if (suppressed) return;
     if (mode === 'choices') {
       if (/^[1-9]$/.test(ev.key)) {
         ev.preventDefault();
@@ -197,6 +219,19 @@ export function mountUI(
   document.addEventListener('keydown', onKeyDown);
 
   return {
+    advance: onAdvanceInput,
+    get waiting() {
+      return !suppressed && !box.hidden && (mode === 'idle' || mode === 'typing');
+    },
+    get choosing() {
+      return !suppressed && mode === 'choices';
+    },
+    setHidden(hidden: boolean) {
+      suppressed = hidden;
+      box.hidden = hidden || !hasLine;
+      if (hidden) choices.el.hidden = true;
+      else if (mode === 'choices') choices.el.hidden = false;
+    },
     dispose() {
       document.removeEventListener('keydown', onKeyDown);
       box.removeEventListener('click', onAdvanceInput);

@@ -6,11 +6,15 @@ import { StoryRuntime } from './story/runtime';
 import { mountUI } from './ui/dialogue';
 import { presetFromParams } from './debug/presets';
 import { showBanner } from './ui/banner';
+import { World } from './game/engine/World';
+import { createSarangchae } from './game/locations/sarangchae';
+import { Ch1 } from './game/chapter/ch1';
+import { createInspectPlaceholder } from './ui/inspectPlaceholder';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
 
-/** Plan 2 placeholder: dialogue UI over a plain paper-colored stage (the first-person view comes later). */
+/** Dev `?lab=story`: plan 1's story-only view (dialogue over a paper stage, `?scene=` / `?preset=` / `?debug=1`). */
 function startStory(): void {
   const bus = new EventBus<StoryEvent>();
   const runtime = new StoryRuntime(storyJson, bus);
@@ -36,7 +40,58 @@ function startStory(): void {
   runtime.advance();
 }
 
-if (import.meta.env.DEV && params.get('lab') === 'lights') {
+function hasWebGL2(): boolean {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+}
+
+function showNotice(text: string): void {
+  const el = document.createElement('div');
+  el.className = 'no-webgl';
+  el.textContent = text;
+  app.replaceChildren(el);
+}
+
+/** The game: chapter 1 in the 사랑채, from the yard. */
+async function startChapter1(): Promise<void> {
+  if (!hasWebGL2()) {
+    showNotice('이 시험 장면은 3D(WebGL2)가 필요합니다.');
+    return;
+  }
+  const bus = new EventBus<StoryEvent>();
+  const runtime = new StoryRuntime(storyJson, bus);
+  const world = new World();
+  const loc = createSarangchae();
+  const ch1 = new Ch1({
+    world,
+    loc,
+    runtime,
+    bus,
+    inspection: createInspectPlaceholder(app),
+    mountDialogue: (story) => mountUI(app, story, bus),
+  });
+  ch1.start();
+  world.onFatal(() => showNotice('3D 화면에 문제가 생겼습니다. 페이지를 다시 불러와 주십시오.'));
+  try {
+    await world.mount(app.querySelector<HTMLElement>('#stage')!);
+  } catch (err) {
+    console.error('[world] cannot start', err);
+    showNotice('이 시험 장면은 3D(WebGL2)가 필요합니다.');
+    return;
+  }
+  const autoplay = params.get('autoplay');
+  if (import.meta.env.DEV && autoplay) {
+    const { runAutoplay } = await import('./dev/autoplay');
+    await runAutoplay(autoplay, { app, world, loc, ch1 });
+  }
+}
+
+if (import.meta.env.DEV && params.get('lab') === 'story') {
+  startStory();
+} else if (import.meta.env.DEV && params.get('lab') === 'lights') {
   const { runLightsLab } = await import('./dev/labLights');
   await runLightsLab(app);
 } else if (import.meta.env.DEV && params.get('lab') === 'corridor') {
@@ -55,5 +110,5 @@ if (import.meta.env.DEV && params.get('lab') === 'lights') {
   const { runOneBitLab } = await import('./dev/labOneBit');
   await runOneBitLab(app);
 } else {
-  startStory();
+  await startChapter1();
 }

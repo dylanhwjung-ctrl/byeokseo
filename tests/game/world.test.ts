@@ -159,3 +159,45 @@ describe('World.setLocation', () => {
     world.dispose();
   });
 });
+
+describe('World canvas click handler', () => {
+  const click = (w: World) => (w as unknown as { onClick(): void }).onClick();
+
+  it('a click that uses nothing calls the click handler; returning false leaves the pointer free', () => {
+    const world = new World();
+    const lock = vi.spyOn(world.fp, 'lock');
+    const handler = vi.fn(() => false);
+    world.setClickHandler(handler);
+    click(world);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(lock).not.toHaveBeenCalled();
+    handler.mockReturnValue(true as never);
+    click(world);
+    expect(lock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a click that uses the hovered interactable does not call the handler', () => {
+    const world = new World();
+    const used = vi.fn();
+    const target = { id: 't', object: new THREE.Object3D(), label: 't', onUse: used, enabled: () => true };
+    world.interact.hovered = target;
+    const handler = vi.fn();
+    world.setClickHandler(handler);
+    click(world);
+    expect(used).toHaveBeenCalledTimes(1);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('an exception in the handler is reported like a frame error', () => {
+    const world = new World();
+    const onFatal = vi.fn();
+    world.onFatal(onFatal);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    world.setClickHandler(() => {
+      throw new Error('boom');
+    });
+    click(world);
+    expect(onFatal).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+});
