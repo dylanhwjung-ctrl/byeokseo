@@ -70,6 +70,8 @@ export class Interact {
     camera.updateMatrixWorld();
     this.root.updateMatrixWorld();
     this.raycaster.setFromCamera(this.center, camera);
+    // Layer 0 only: objects on LAYER_NO_OUTLINE_NO_RAY (fog faces, fog volumes) are not hit.
+    this.raycaster.layers.set(0);
     this.raycaster.near = 0;
     this.raycaster.far = this.range;
     const hits = this.raycaster.intersectObject(this.root, true);

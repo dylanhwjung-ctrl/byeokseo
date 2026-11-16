@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { internalSize } from '../../render/diorama/lowres';
+import { LAYER_NO_OUTLINE_NO_RAY } from './layers';
 
 /** Which kind of moment is on screen: now, a moment rebuilt from things, or one rebuilt from words. */
 export type Layer = 'present' | 'evidence' | 'testimony';
@@ -385,7 +386,8 @@ type Uniforms = {
  * One-bit post-process. Each frame:
  * 1. the scene → a low-res colour target with a depth texture (scene fog switched off),
  * 2. the scene again with `MeshNormalMaterial` as override → a normal target (view-space
- *    normals; skipped when the layer has no outline),
+ *    normals; skipped when the layer has no outline and nothing is hovered). Objects on
+ *    `LAYER_NO_OUTLINE_NO_RAY` are drawn in step 1 only,
  * 3. a full-screen quad turns colour + depth + normals into ink / paper: outlines, Bayer or
  *    stipple dither, and the scene's `FogExp2` density fading toward the fog target.
  * The renderer's drawing buffer is kept at the internal size; CSS upscales (see `fitCanvas`).
@@ -558,11 +560,16 @@ export class OneBitPass {
     this.highlight?.traverse((o) => this.highlightSet.add(o));
     const highlight = this.highlightSet.size > 0;
     this.uniforms.uHighlight.value = highlight ? 1 : 0;
+    // Layer LAYER_NO_OUTLINE_NO_RAY (fog faces, fog volumes) is drawn in colour only: it stays
+    // out of the normal pass, so it adds no outline and never shows in the hover mask.
+    const savedMask = camera.layers.mask;
     try {
+      camera.layers.enable(LAYER_NO_OUTLINE_NO_RAY);
       renderer.setRenderTarget(this.colorTarget);
       renderer.render(scene, camera);
 
       if (this.uniforms.uOutline.value > 0.5 || highlight) {
+        camera.layers.disable(LAYER_NO_OUTLINE_NO_RAY);
         scene.background = null;
         scene.overrideMaterial = this.normalMaterial;
         this.maskUniform.value = 0;
@@ -573,6 +580,7 @@ export class OneBitPass {
         renderer.render(scene, camera);
       }
     } finally {
+      camera.layers.mask = savedMask;
       scene.fog = fog;
       scene.background = background;
       scene.overrideMaterial = override;

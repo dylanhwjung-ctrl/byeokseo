@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, paletteFor } from '../../src/game/engine/OneBitPass';
+import * as THREE from 'three';
+import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, OneBitPass, paletteFor } from '../../src/game/engine/OneBitPass';
+import { LAYER_NO_OUTLINE_NO_RAY } from '../../src/game/engine/layers';
 
 describe('bayerMatrix', () => {
   it('bayer 8x8 has 64 distinct thresholds in (0,1)', () => {
@@ -95,5 +97,43 @@ describe('highlightStroke', () => {
     // Deep inside or far outside: leave the pixel alone.
     expect(highlightStroke({ ...none, inside: true })).toBeNull();
     expect(highlightStroke(none)).toBeNull();
+  });
+});
+
+describe('OneBitPass layers', () => {
+  it('draws the no-outline layer in colour only: not in the normal pass (outlines, hover mask)', () => {
+    const pass = new OneBitPass();
+    const { w, h } = pass.layout;
+    let target: THREE.WebGLRenderTarget | null = null;
+    const calls: { target: THREE.WebGLRenderTarget | null; camera: THREE.Camera; mask: number }[] = [];
+    const renderer = {
+      getDrawingBufferSize: (v: THREE.Vector2) => v.set(w, h),
+      setPixelRatio() {},
+      setSize() {},
+      getClearColor: (c: THREE.Color) => c,
+      getClearAlpha: () => 1,
+      setClearColor() {},
+      setRenderTarget: (t: THREE.WebGLRenderTarget | null) => (target = t),
+      render: (_s: THREE.Scene, camera: THREE.Camera) => calls.push({ target, camera, mask: camera.layers.mask }),
+    } as unknown as THREE.WebGLRenderer;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const before = camera.layers.mask;
+    const bit = 1 << LAYER_NO_OUTLINE_NO_RAY;
+
+    for (const layer of ['present', 'testimony'] as const) {
+      pass.setLayer(layer);
+      pass.setHighlight(new THREE.Object3D()); // the normal pass also runs for the hover mask
+      calls.length = 0;
+      pass.render(renderer, scene, camera);
+      const color = calls.find((c) => c.target === pass.colorTarget)!;
+      const normal = calls.find((c) => c.target === pass.normalTarget)!;
+      expect(color.mask & bit, layer).toBe(bit);
+      expect(color.mask & 1, layer).toBe(1);
+      expect(normal.mask & bit, layer).toBe(0);
+      expect(normal.mask & 1, layer).toBe(1);
+      expect(camera.layers.mask).toBe(before);
+    }
+    pass.dispose();
   });
 });

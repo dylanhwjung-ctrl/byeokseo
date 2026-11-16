@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { Interact, INTERACT_RANGE, type Interactable } from '../../src/game/engine/Interact';
+import { LAYER_NO_OUTLINE_NO_RAY, markNoOutlineNoRay } from '../../src/game/engine/layers';
 
 /** Camera at the origin looking down -Z, with a scene of unit boxes placed on that line. */
 function setup() {
@@ -89,5 +90,24 @@ describe('Interact', () => {
     it.setTargets(null, []);
     it.update(camera);
     expect(it.hovered).toBeNull();
+  });
+
+  it('the ray ignores objects on the no-outline / no-ray layer (fog faces, fog volumes)', () => {
+    const { scene, camera, box, item } = setup();
+    const target = item('target', box(-2));
+    const fog = new THREE.Group();
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial());
+    plane.position.z = -1;
+    fog.add(plane);
+    scene.add(fog);
+    const it = new Interact();
+    it.setTargets(scene, [target]);
+    it.update(camera);
+    expect(it.hovered).toBeNull(); // an ordinary plane blocks
+    markNoOutlineNoRay(fog);
+    expect(plane.layers.isEnabled(LAYER_NO_OUTLINE_NO_RAY)).toBe(true);
+    expect(plane.layers.isEnabled(0)).toBe(false);
+    it.update(camera);
+    expect(it.hovered).toBe(target);
   });
 });
