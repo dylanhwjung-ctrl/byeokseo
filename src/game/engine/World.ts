@@ -133,6 +133,19 @@ export class World {
     return this.pass.palette;
   }
 
+  /** The canvas once mounted (for screen-space overlays). */
+  get canvas(): HTMLCanvasElement | null {
+    return this.renderer?.domElement ?? null;
+  }
+
+  /**
+   * Draws with another layer's style for a while (e.g. 'evidence' while a document is examined);
+   * null goes back to the location's own layer. `setLocation` also resets it.
+   */
+  setLayer(layer: Layer | null): void {
+    this.pass.setLayer(layer ?? this.current?.layer ?? 'present');
+  }
+
   /** Creates the renderer and canvas inside `host` and starts the loop. Rejects if WebGL is unavailable. */
   async mount(host: HTMLElement): Promise<void> {
     if (this.renderer) throw new Error('World already mounted');

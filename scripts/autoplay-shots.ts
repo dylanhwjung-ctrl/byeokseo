@@ -1,6 +1,8 @@
 // Dev tool: headless screenshots of chapter 1 at `?autoplay=<stage>` stages (src/dev/autoplay.ts).
 // Needs the Vite dev server running (npm run dev) and Google Chrome.
 //   npx tsx scripts/autoplay-shots.ts <outDir> [stage ...]   (default: every stage)
+//   A stage written `name@query` opens `?<query>` instead (e.g. `low@lab=letter&light=10`) and saves
+//   <outDir>/<name>.png; the page must set document.title to `autoplay:…` when it is ready.
 // Env: URL (default http://localhost:5173/), CHROME (Chrome binary), SIZE (default 1280x720).
 //
 // It drives Chrome over the DevTools protocol in real time: `--virtual-time-budget` starves
@@ -69,8 +71,11 @@ async function main(): Promise<void> {
       ((await send<{ result: { value: unknown } }>('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value);
 
     await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-    for (const stage of stages) {
-      await send('Page.navigate', { url: `${URL_BASE}?autoplay=${stage}` });
+    for (const arg of stages) {
+      const at = arg.indexOf('@');
+      const stage = at < 0 ? arg : arg.slice(0, at);
+      const query = at < 0 ? `autoplay=${arg}` : arg.slice(at + 1);
+      await send('Page.navigate', { url: `${URL_BASE}?${query}` });
       let title = '';
       for (let i = 0; i < 300 && !title.startsWith('autoplay:'); i++) {
         await sleep(100);

@@ -173,45 +173,190 @@ body {
   cursor: pointer;
 }
 
-/* Placeholder for the letter inspection screen (Task 7 replaces it). */
-.inspect-placeholder {
-  position: fixed;
+/* Letter inspection (원본 감식): controls over the World's view, one-bit. */
+.letter-inspect {
+  position: absolute;
   inset: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ink);
+  z-index: 2;
   font-family: 'Noto Serif KR', serif;
+  color: var(--ink);
 }
 
-.inspect-card {
+.li-surface {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.li-surface:active {
+  cursor: grabbing;
+}
+
+/* Corner ticks at the centre of the view: what lies there is what is being looked at. */
+.li-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.6rem;
+  height: 1.6rem;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background:
+    linear-gradient(var(--hanji), var(--hanji)) left top / 0.5rem 2px no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) left top / 2px 0.5rem no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) right top / 0.5rem 2px no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) right top / 2px 0.5rem no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) left bottom / 0.5rem 2px no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) left bottom / 2px 0.5rem no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) right bottom / 0.5rem 2px no-repeat,
+    linear-gradient(var(--hanji), var(--hanji)) right bottom / 2px 0.5rem no-repeat;
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
+  opacity: 0.9;
+}
+
+/* The lamp: a handle on a track at the left edge (top = high, bottom = low). */
+.li-lamp {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
-  width: min(24rem, calc(100vw - 2rem));
-  padding: 2rem 1.6rem;
-  background: var(--hanji);
-  color: var(--ink);
-  border: 2px solid var(--hanji);
-  outline: 2px solid var(--ink);
-  outline-offset: -6px;
+  gap: 0.5rem;
 }
 
-.inspect-title,
-.inspect-note {
+.li-lamp-track {
+  position: relative;
+  width: 1.8rem;
+  height: 50vh;
+  background: var(--hanji);
+  border: 2px solid var(--ink);
+  box-sizing: border-box;
+  cursor: ns-resize;
+  touch-action: none;
+  background-image: linear-gradient(var(--ink), var(--ink));
+  background-size: 2px 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.li-lamp-knob {
+  position: absolute;
+  left: 50%;
+  width: 2.2rem;
+  height: 2.2rem;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  padding: 0.25rem;
+  color: var(--hanji);
+  background: var(--ink);
+  border: 2px solid var(--hanji);
+  outline: 2px solid var(--ink);
+}
+
+.li-lamp-knob:focus-visible {
+  color: var(--ink);
+  background: var(--hanji);
+  border-color: var(--ink);
+}
+
+.li-lamp-label,
+.li-hint {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 0.7rem;
+  color: var(--hanji);
+  background: var(--ink);
+  padding: 0.15rem 0.4rem;
+}
+
+.li-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 0.8rem;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A found trace: a paper line cased in ink (as the hover stroke), blinking briefly. */
+.li-flash {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px solid var(--hanji);
+  outline: 2px solid var(--ink);
+  box-shadow: none;
+  animation: li-flash var(--li-flash-seconds, 0.7s) steps(1, end) both;
+}
+
+@keyframes li-flash {
+  0%,
+  40%,
+  80% {
+    opacity: 1;
+  }
+  20%,
+  60% {
+    opacity: 0;
+  }
+}
+
+/* Temporary found list (Task 8's notebook replaces it). */
+.found-panel {
+  position: absolute;
+  z-index: 3;
+  top: 1rem;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(17rem, 30vw);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  box-sizing: border-box;
+  padding: 1rem 1rem 1.2rem;
+  background: var(--hanji);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  outline: 2px solid var(--hanji);
+  font-family: 'Noto Serif KR', serif;
+}
+
+.found-title,
+.found-note {
   margin: 0;
 }
 
-.inspect-title {
-  font-size: 1.2rem;
-  letter-spacing: 0.1em;
+.found-title {
+  font-size: 1rem;
+  letter-spacing: 0.15em;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--ink);
 }
 
-.inspect-note {
+.found-list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.found-item {
+  font-size: 0.78rem;
+  line-height: 1.55;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--ink);
+}
+
+.found-note {
   font-family: 'Noto Sans KR', sans-serif;
-  font-size: 0.75rem;
+  font-size: 0.68rem;
 }
 
 .inspect-confirm {
@@ -225,11 +370,18 @@ body {
   cursor: pointer;
 }
 
-.inspect-confirm:hover,
+.inspect-confirm:hover:not(:disabled),
 .inspect-confirm:focus-visible {
   color: var(--ink);
   background: var(--hanji);
   outline: none;
+}
+
+.inspect-confirm:disabled {
+  cursor: default;
+  color: var(--ink);
+  background: var(--hanji);
+  border-style: dashed;
 }
 
 /* Shown instead of the game when the browser has no WebGL2 (Task 10 improves it). */

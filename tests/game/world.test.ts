@@ -201,3 +201,20 @@ describe('World canvas click handler', () => {
     spy.mockRestore();
   });
 });
+
+describe('World.setLayer', () => {
+  it('draws with another layer for a while; null goes back to the location layer', () => {
+    const world = new World();
+    const log: string[] = [];
+    world.setLocation(makeLocation('a', 'present', log).loc);
+    world.setLayer('evidence');
+    expect(world.layer).toBe('evidence');
+    world.setLayer(null);
+    expect(world.layer).toBe('present');
+    world.setLayer('testimony');
+    world.setLocation(makeLocation('b', 'evidence', log).loc);
+    expect(world.layer).toBe('evidence');
+    expect(world.canvas).toBeNull(); // not mounted
+    world.dispose();
+  });
+});

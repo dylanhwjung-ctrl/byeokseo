@@ -1,6 +1,9 @@
 import type { World } from '../game/engine/World';
 import type { Sarangchae } from '../game/locations/sarangchae';
 import type { Ch1 } from '../game/chapter/ch1';
+import type { LetterInspection } from '../game/inspect/LetterInspect';
+import { markDef } from '../game/inspect/letterContent';
+import { regionCenter, type MarkId } from '../game/inspect/marks';
 
 /** Stages in play order; each one plays through the ones before it. */
 export const AUTOPLAY_STAGES = ['yard', 'seated', 'pour', 'choice', 'inspect', 'returning', 'leaving', 'gate', 'ended'] as const;
@@ -17,17 +20,17 @@ export type AutoplayStage = (typeof AUTOPLAY_STAGES)[number];
  * - seated: sat down, first line (view between 정언각 and the letter)
  * - pour: 정언각's line with the name tab, pouring
  * - choice: the 1-5 choices
- * - inspect: the placeholder inspection overlay (first choice taken)
- * - returning: just after 확정: the 문갑 open, the letter put away
+ * - inspect: the letter inspection screen (first choice taken), whole letter at the default lamp
+ * - returning: four traces looked at (K01–K04, via `focus`), then 확정: the 문갑 open, the letter put away
  * - leaving: after the last line: standing, facing the gate, gate enabled
  * - gate: in front of the gate with "나가기" under the crosshair
  * - ended: the gate used (as a click on it would): the chapter-end notice
  */
 export async function runAutoplay(
   stage: string,
-  ctx: { app: HTMLElement; world: World; loc: Sarangchae; ch1: Ch1 },
+  ctx: { app: HTMLElement; world: World; loc: Sarangchae; ch1: Ch1; letter: LetterInspection },
 ): Promise<void> {
-  const { app, world, loc, ch1 } = ctx;
+  const { app, world, loc, ch1, letter } = ctx;
   const target = AUTOPLAY_STAGES.indexOf(stage as AutoplayStage);
   if (target < 0) {
     console.warn(`[autoplay] unknown stage "${stage}"; known: ${AUTOPLAY_STAGES.join(', ')}`);
@@ -73,6 +76,11 @@ export async function runAutoplay(
       await wait(300);
     }
     if (reached('returning')) {
+      for (const id of ['K01', 'K02', 'K03', 'K04'] as MarkId[]) {
+        const [u, v] = regionCenter(markDef(id));
+        letter.inspect.focus(u, v, 2);
+        await wait(250);
+      }
       app.querySelector<HTMLElement>('.inspect-confirm')!.click();
       await wait(1300);
     }

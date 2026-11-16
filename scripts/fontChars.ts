@@ -43,9 +43,11 @@ export function coveredByFontsCss(): Set<number> {
 /**
  * Glyphs the story uses that Noto Serif KR / Sans KR do not contain (verified: no @fontsource
  * unicode-range shard, in any used weight, covers them). They fall back to a system font.
- * Empty for the hand-written chapter 1 (plan 1's 芑 U+8291 was in the converted 벽서 hanja text; re-add if it returns).
+ * - 雞 U+96DE: in the letter's 한문 (K03 牝雞司晨, src/game/inspect/letterContent.ts, verbatim from
+ *   the 현대어본 table). The KR shards carry only the variant 鷄 U+9DC4. The ink canvas draws 雞 in
+ *   the system's CJK serif. (Plan 1's 芑 U+8291 was in the converted 벽서 hanja text; re-add if it returns.)
  */
-export const FONT_LACKS_ALLOWLIST = new Set<number>([]);
+export const FONT_LACKS_ALLOWLIST = new Set<number>([0x96de]);
 
 export function missingChars(): number[] {
   const covered = coveredByFontsCss();

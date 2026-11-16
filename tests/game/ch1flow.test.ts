@@ -8,6 +8,7 @@ import { mountUI, type MountedUI } from '../../src/ui/dialogue';
 import { World } from '../../src/game/engine/World';
 import { createSarangchae } from '../../src/game/locations/sarangchae';
 import { Ch1, type Ch1Phase } from '../../src/game/chapter/ch1';
+import type { MarkId } from '../../src/game/inspect/marks';
 
 const DEG = Math.PI / 180;
 
@@ -21,9 +22,11 @@ function setup() {
   const root = document.createElement('div');
   document.body.replaceChildren(root);
   let confirm: (() => void) | null = null;
+  let found: ((id: MarkId) => void) | null = null;
   const inspection = {
-    open: vi.fn((onConfirm: () => void) => {
+    open: vi.fn((onConfirm: () => void, onFound?: (id: MarkId) => void) => {
       confirm = onConfirm;
+      found = onFound ?? null;
     }),
     close: vi.fn(),
   };
@@ -52,12 +55,13 @@ function setup() {
   };
   const click = () => (world as unknown as { onClick(): void }).onClick();
   const confirmInspection = () => confirm!();
+  const findMark = (id: MarkId) => found!(id);
   cleanups.push(() => {
     ch1.dispose();
     ui?.dispose();
     world.dispose();
   });
-  return { world, loc, runtime, events, root, inspection, phases, ch1, q, key, lines, acts, spaceUntil, click, confirmInspection };
+  return { world, loc, runtime, events, root, inspection, phases, ch1, q, key, lines, acts, spaceUntil, click, confirmInspection, findMark };
 }
 
 let cleanups: (() => void)[] = [];
@@ -271,5 +275,18 @@ describe('chapter 1 flow', () => {
     for (let i = 0; i < 30; i++) t.world.fp.update(0.1);
     // The gate is behind the seat (+Z): facing it means yaw ≈ ±180°.
     expect(Math.abs(Math.abs(t.world.fp.yaw % (2 * Math.PI)) - Math.PI) / DEG).toBeLessThan(10);
+  });
+  it('found traces reach the chapter state; the table letter is in hand while inspecting', () => {
+    const t = setup();
+    expect(t.ch1.letter.visible).toBe(true);
+    toInspection(t);
+    expect(t.ch1.letter.visible).toBe(false);
+    expect([...t.ch1.foundMarks]).toEqual([]);
+    t.findMark('K03');
+    t.findMark('K08');
+    expect([...t.ch1.foundMarks]).toEqual(['K03', 'K08']);
+    t.confirmInspection();
+    expect(t.ch1.letter.visible).toBe(true);
+    expect([...t.ch1.foundMarks]).toEqual(['K03', 'K08']);
   });
 });

@@ -9,7 +9,7 @@ import { showBanner } from './ui/banner';
 import { World } from './game/engine/World';
 import { createSarangchae } from './game/locations/sarangchae';
 import { Ch1 } from './game/chapter/ch1';
-import { createInspectPlaceholder } from './ui/inspectPlaceholder';
+import { createLetterInspection } from './game/inspect/LetterInspect';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -65,12 +65,13 @@ async function startChapter1(): Promise<void> {
   const runtime = new StoryRuntime(storyJson, bus);
   const world = new World();
   const loc = createSarangchae();
+  const letter = createLetterInspection(world, app);
   const ch1 = new Ch1({
     world,
     loc,
     runtime,
     bus,
-    inspection: createInspectPlaceholder(app),
+    inspection: letter,
     mountDialogue: (story) => mountUI(app, story, bus),
   });
   ch1.start();
@@ -85,7 +86,7 @@ async function startChapter1(): Promise<void> {
   const autoplay = params.get('autoplay');
   if (import.meta.env.DEV && autoplay) {
     const { runAutoplay } = await import('./dev/autoplay');
-    await runAutoplay(autoplay, { app, world, loc, ch1 });
+    await runAutoplay(autoplay, { app, world, loc, ch1, letter });
   }
 }
 
@@ -106,6 +107,9 @@ if (import.meta.env.DEV && params.get('lab') === 'story') {
 } else if (import.meta.env.DEV && params.get('lab') === 'sarangchae') {
   const { runSarangchaeLab } = await import('./dev/labSarangchae');
   await runSarangchaeLab(app);
+} else if (import.meta.env.DEV && params.get('lab') === 'letter') {
+  const { runLetterLab } = await import('./dev/labLetter');
+  await runLetterLab(app);
 } else if (import.meta.env.DEV && params.get('lab') === 'onebit') {
   const { runOneBitLab } = await import('./dev/labOneBit');
   await runOneBitLab(app);

@@ -4,6 +4,7 @@ import type { StoryRuntime } from '../../story/runtime';
 import type { MountedUI, StoryPort } from '../../ui/dialogue';
 import type { World } from '../engine/World';
 import type { Sarangchae } from '../locations/sarangchae';
+import type { MarkId } from '../inspect/marks';
 import { CH1_ACTIONS, Ch1Actions } from './actions';
 
 /**
@@ -16,9 +17,12 @@ import { CH1_ACTIONS, Ch1Actions } from './actions';
  */
 export type Ch1Phase = 'arrive' | 'seated_dialogue' | 'inspecting' | 'after_confirm' | 'leaving' | 'ended';
 
-/** The letter inspection screen (Task 7). `onConfirm` runs when the player confirms. */
+/**
+ * The letter inspection screen (Task 7). `onConfirm` runs when the player confirms; `onFound`
+ * once per trace the first time it is found.
+ */
 export interface InspectionScreen {
-  open(onConfirm: () => void): void;
+  open(onConfirm: () => void, onFound?: (id: MarkId) => void): void;
   close(): void;
 }
 
@@ -53,6 +57,7 @@ export class Ch1 {
   readonly actions: Ch1Actions;
   private readonly deps: Ch1Deps;
   private ui: MountedUI | null = null;
+  private readonly found = new Set<MarkId>();
   private readonly cleanup: (() => void)[] = [];
 
   constructor(deps: Ch1Deps) {
@@ -67,6 +72,11 @@ export class Ch1 {
 
   get dialogue(): MountedUI | null {
     return this.ui;
+  }
+
+  /** Traces found on the original letter, in the order found (the notebook's list, Task 8). */
+  get foundMarks(): ReadonlySet<MarkId> {
+    return this.found;
   }
 
   /** Mounts the dialogue, puts the player in the yard and waits for them to sit. */
@@ -134,7 +144,12 @@ export class Ch1 {
         this.setPhase('inspecting');
         this.ui?.setHidden(true);
         world.setInputMode('inspect');
-        this.deps.inspection.open(() => this.onInspectConfirmed());
+        // The investigator holds the letter: the copy on the table is gone until it is put back.
+        this.letter.visible = false;
+        this.deps.inspection.open(
+          () => this.onInspectConfirmed(),
+          (id) => this.found.add(id),
+        );
         return;
       case 'return_letter':
         this.actions.returnLetter();
@@ -160,6 +175,7 @@ export class Ch1 {
     if (this.phase !== 'inspecting') return;
     this.deps.inspection.close();
     this.deps.world.setInputMode('fp');
+    this.letter.visible = true;
     this.setPhase('after_confirm');
     this.deps.runtime.advance();
   }
