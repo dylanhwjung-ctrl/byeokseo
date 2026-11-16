@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import storyJson from '../../src/story/story.json';
+import { EventBus } from '../../src/core/eventBus';
+import type { StoryEvent } from '../../src/story/events';
+import { StoryRuntime } from '../../src/story/runtime';
+import { mountUI } from '../../src/ui/dialogue';
+import { parseInline } from '../../src/ui/inline';
+
+function fake() {
+  const bus = new EventBus<StoryEvent>();
+  const runtime = { advance: vi.fn(), choose: vi.fn() };
+  const root = document.createElement('div');
+  document.body.replaceChildren(root);
+  return { bus, runtime, root };
+}
+function mount(opts: Parameters<typeof mountUI>[3] = { typeSpeed: 0 }) {
+  const f = fake();
+  mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, opts);
+  return f;
+}
+const line = (text: string, speaker: string | null = null, system = false): StoryEvent => ({
+  type: 'line', speaker, text, system,
+});
+const key = (k: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+const q = (root: HTMLElement, sel: string) => root.querySelector<HTMLElement>(sel)!;
+
+beforeEach(() => {
+  document.body.replaceChildren();
+});
+
+describe('dialogue', () => {
+  it('creates #stage and #ui containers', () => {
+    const { root } = mount();
+    expect(root.querySelector('#stage')).not.toBeNull();
+    expect(root.querySelector('#ui')).not.toBeNull();
+  });
+
+  it('shows speaker and text', () => {
+    const { bus, root } = mount();
+    bus.emit(line('"영감, 아룁니다."', '정언각'));
+    expect(q(root, '.name-plate').textContent).toBe('정언각');
+    expect(q(root, '.name-plate').hidden).toBe(false);
+    expect(q(root, '.dialogue-text').textContent).toBe('"영감, 아룁니다."');
+  });
+
+  it('hides the name plate for narration', () => {
+    const { bus, root } = mount();
+    bus.emit(line('밤이 깊었다.'));
+    expect(q(root, '.name-plate').hidden).toBe(true);
+  });
+
+  it('renders **bold** as strong and escapes everything else', () => {
+    const { bus, root } = mount();
+    bus.emit(line('**1547년 밤** <b>x</b> 짝없는 ** 별'));
+    const t = q(root, '.dialogue-text');
+    expect(t.querySelectorAll('strong').length).toBe(1);
+    expect(t.querySelector('strong')!.textContent).toBe('1547년 밤');
+    expect(t.querySelector('b')).toBeNull();
+    expect(t.textContent).toBe('1547년 밤 <b>x</b> 짝없는 ** 별');
+  });
+
+  it('parseInline keeps unpaired ** literal', () => {
+    expect(parseInline('a ** b')).toEqual([{ text: 'a ** b', bold: false }]);
+  });
+
+  it('system lines hidden by default and auto-skipped', () => {
+    const { bus, runtime, root } = mount();
+    bus.emit(line('[조건: x]', null, true));
+    expect(runtime.advance).toHaveBeenCalledTimes(1);
+    expect(q(root, '.dialogue-box').hidden).toBe(true);
+  });
+
+  it('system lines visible in debug mode, with prefix', () => {
+    const { bus, runtime, root } = mount({ typeSpeed: 0, debug: true });
+    bus.emit(line('시스템 문구', null, true));
+    expect(runtime.advance).not.toHaveBeenCalled();
+    expect(q(root, '.dialogue-text').textContent).toBe('[시스템] 시스템 문구');
+    expect(q(root, '.dialogue-box').classList.contains('system')).toBe(true);
+  });
+
+  it('advances on click, Space and Enter', () => {
+    const { bus, runtime, root } = mount();
+    bus.emit(line('하나'));
+    q(root, '.dialogue-box').click();
+    key(' ');
+    key('Enter');
+    expect(runtime.advance).toHaveBeenCalledTimes(3);
+  });
+
+  it('typewriter: input while typing completes the line, next input advances', () => {
+    vi.useFakeTimers();
+    try {
+      const { bus, runtime, root } = mount({ typeSpeed: 40 });
+      bus.emit(line('가나다라마바사아자차'));
+      const t = q(root, '.dialogue-text');
+      expect(t.textContent).toBe('');
+      vi.advanceTimersByTime(100); // 4 chars at 40 cps
+      expect(t.textContent).toBe('가나다라');
+      key(' ');
+      expect(t.textContent).toBe('가나다라마바사아자차');
+      expect(runtime.advance).not.toHaveBeenCalled();
+      key(' ');
+      expect(runtime.advance).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('choices render and choose; box and keys do not advance meanwhile', () => {
+    const { bus, runtime, root } = mount();
+    bus.emit(line('질문'));
+    bus.emit({ type: 'choices', options: [{ index: 0, text: '가' }, { index: 1, text: '나' }] });
+    const btns = root.querySelectorAll<HTMLButtonElement>('.choice');
+    expect(btns.length).toBe(2);
+    q(root, '.dialogue-box').click();
+    key(' ');
+    key('Enter');
+    expect(runtime.advance).not.toHaveBeenCalled();
+    btns[1].click();
+    expect(runtime.choose).toHaveBeenCalledWith(1);
+    expect(runtime.advance).toHaveBeenCalledTimes(1);
+    expect(q(root, '.choices').hidden).toBe(true);
+  });
+
+  it('number keys select choices', () => {
+    const { bus, runtime } = mount();
+    bus.emit({ type: 'choices', options: [{ index: 3, text: '가' }, { index: 5, text: '나' }] });
+    key('2');
+    expect(runtime.choose).toHaveBeenCalledWith(5);
+  });
+
+  it('end shows notice and ignores input', () => {
+    const { bus, runtime, root } = mount();
+    bus.emit(line('마지막'));
+    bus.emit({ type: 'end' });
+    expect(q(root, '.end-notice').hidden).toBe(false);
+    expect(q(root, '.end-notice').textContent).toBe('— 끝 —');
+    q(root, '.dialogue-box').click();
+    key(' ');
+    key('1');
+    expect(runtime.advance).not.toHaveBeenCalled();
+  });
+
+  it('font scales with viewport (clamp on :root)', () => {
+    const css = readFileSync('src/ui/styles.css', 'utf8');
+    const rootBlock = /:root\s*\{[^}]*\}/.exec(css)![0];
+    expect(rootBlock).toMatch(/font-size:\s*clamp\([^)]*vh[^)]*\)/);
+    expect(rootBlock).toContain('--hanji');
+  });
+});
+
+describe('with real story', () => {
+  it('scene 4-6 shows 정언각 name plate on his first line', () => {
+    const bus = new EventBus<StoryEvent>();
+    const runtime = new StoryRuntime(storyJson, bus);
+    const root = document.createElement('div');
+    document.body.replaceChildren(root);
+    mountUI(root, runtime, bus, { typeSpeed: 0, debug: false });
+    runtime.jumpTo('4-6');
+    runtime.advance();
+    let guard = 0;
+    while (q(root, '.name-plate').hidden || q(root, '.name-plate').textContent !== '정언각') {
+      expect(++guard).toBeLessThan(60);
+      q(root, '.dialogue-box').click();
+      if (root.querySelector('.choice')) break;
+    }
+    expect(q(root, '.name-plate').textContent).toBe('정언각');
+  });
+});

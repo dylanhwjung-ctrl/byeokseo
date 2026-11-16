@@ -1,0 +1,172 @@
+import type { EventBus } from '../core/eventBus';
+import type { StoryEvent } from '../story/events';
+import type { StoryRuntime } from '../story/runtime';
+import { ChoiceList } from './choices';
+import { parseInline } from './inline';
+import './styles.css';
+
+export type UIOptions = {
+  /** Characters per second. 0 = instant. Default 40 (instant under prefers-reduced-motion). */
+  typeSpeed?: number;
+  /** Show system lines. Default: `?debug=1` in the URL. */
+  debug?: boolean;
+};
+
+const DEFAULT_CPS = 40;
+
+function prefersReducedMotion(): boolean {
+  try {
+    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+export function mountUI(
+  root: HTMLElement,
+  runtime: StoryRuntime,
+  bus: EventBus<StoryEvent>,
+  options: UIOptions = {},
+): void {
+  const debug = options.debug ?? new URLSearchParams(location.search).get('debug') === '1';
+  const cps = options.typeSpeed ?? (prefersReducedMotion() ? 0 : DEFAULT_CPS);
+
+  const stage = document.createElement('div');
+  stage.id = 'stage';
+  const ui = document.createElement('div');
+  ui.id = 'ui';
+
+  const choices = new ChoiceList((index) => {
+    runtime.choose(index);
+    runtime.advance();
+  });
+
+  const box = document.createElement('div');
+  box.className = 'dialogue-box';
+  box.hidden = true;
+  const plate = document.createElement('div');
+  plate.className = 'name-plate';
+  plate.hidden = true;
+  const textEl = document.createElement('p');
+  textEl.className = 'dialogue-text';
+  box.append(plate, textEl);
+
+  const endEl = document.createElement('div');
+  endEl.className = 'end-notice';
+  endEl.textContent = '— 끝 —';
+  endEl.hidden = true;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'dialogue-wrap';
+  wrap.append(choices.el, box);
+  ui.append(wrap, endEl);
+  root.append(stage, ui);
+
+  type Mode = 'idle' | 'typing' | 'choices' | 'ended';
+  let mode: Mode = 'idle';
+  let segments = parseInline('');
+  let total = 0;
+  let shown = 0;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  function stopTimer(): void {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+  }
+
+  function paint(): void {
+    const frag = document.createDocumentFragment();
+    let left = shown;
+    for (const seg of segments) {
+      if (left <= 0) break;
+      const part = seg.text.slice(0, left);
+      left -= part.length;
+      if (seg.bold) {
+        const strong = document.createElement('strong');
+        strong.textContent = part;
+        frag.append(strong);
+      } else {
+        frag.append(document.createTextNode(part));
+      }
+    }
+    textEl.replaceChildren(frag);
+  }
+
+  function finishTyping(): void {
+    stopTimer();
+    shown = total;
+    paint();
+    mode = 'idle';
+  }
+
+  function showLine(speaker: string | null, text: string, system: boolean): void {
+    choices.hide();
+    stopTimer();
+    box.hidden = false;
+    box.classList.toggle('system', system);
+    if (system) {
+      plate.hidden = true;
+      segments = [{ text: `[시스템] ${text}`, bold: false }];
+    } else {
+      plate.hidden = speaker === null;
+      plate.textContent = speaker ?? '';
+      segments = parseInline(text);
+    }
+    total = segments.reduce((n, s) => n + s.text.length, 0);
+    shown = 0;
+    if (cps <= 0) {
+      finishTyping();
+      return;
+    }
+    mode = 'typing';
+    paint();
+    timer = setInterval(() => {
+      shown += 1;
+      paint();
+      if (shown >= total) finishTyping();
+    }, 1000 / cps);
+  }
+
+  bus.on((e) => {
+    if (e.type === 'line') {
+      if (e.system && !debug) {
+        runtime.advance(); // invisible line: skip so the player never clicks on nothing
+        return;
+      }
+      showLine(e.speaker, e.text, e.system);
+    } else if (e.type === 'choices') {
+      stopTimer();
+      shown = total;
+      paint();
+      mode = 'choices';
+      choices.show(e.options);
+    } else if (e.type === 'end') {
+      stopTimer();
+      mode = 'ended';
+      choices.hide();
+      endEl.hidden = false;
+    }
+  });
+
+  function onAdvanceInput(): void {
+    if (mode === 'typing') finishTyping();
+    else if (mode === 'idle') runtime.advance();
+  }
+
+  box.addEventListener('click', onAdvanceInput);
+
+  document.addEventListener('keydown', (ev) => {
+    if (mode === 'choices') {
+      if (/^[1-9]$/.test(ev.key)) {
+        ev.preventDefault();
+        choices.pick(Number(ev.key) - 1);
+      }
+      return;
+    }
+    if (ev.key === ' ' || ev.key === 'Enter') {
+      if (mode === 'ended') return;
+      ev.preventDefault();
+      onAdvanceInput();
+    }
+  });
+}
