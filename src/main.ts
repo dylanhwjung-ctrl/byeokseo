@@ -1,3 +1,4 @@
+import { markDev } from './dev/sentinel';
 import './assets/fonts/fonts.css';
 import storyJson from './story/story.json';
 import { EventBus } from './core/eventBus';
@@ -54,6 +55,7 @@ function hasWebGL2(): boolean {
 async function startChapter1(): Promise<void> {
   const autoplay = import.meta.env.DEV ? params.get('autoplay') : null;
   // DEV `?nowebgl=1` shows the notice as a browser without WebGL2 would.
+  if (import.meta.env.DEV) markDev();
   if (!hasWebGL2() || (import.meta.env.DEV && params.get('nowebgl') === '1')) {
     showNoWebGL(app);
     if (autoplay) document.title = 'autoplay:nowebgl';
@@ -77,6 +79,7 @@ async function startChapter1(): Promise<void> {
 }
 
 if (import.meta.env.DEV && params.get('lab') === 'story') {
+  markDev();
   startStory();
 } else if (import.meta.env.DEV && params.get('lab') === 'lights') {
   const { runLightsLab } = await import('./dev/labLights');

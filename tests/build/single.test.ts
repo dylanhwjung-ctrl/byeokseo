@@ -6,8 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { storyFingerprint } from '../../src/story/storyId';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEV_ONLY } from '../../src/dev/sentinel';
+import { storyFingerprint } from '../../src/story/storyId';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const OUT_DIR = mkdtempSync(join(tmpdir(), 'byeokseo-single-'));
@@ -48,14 +49,30 @@ describe('single-file build', () => {
   });
 
   it('is under 15MB', () => {
-    console.log(`single html size: ${statSync(OUT).size} bytes`);
-    expect(statSync(OUT).size).toBeLessThan(15 * 1024 * 1024);
+    const size = statSync(OUT).size;
+    expect(size, `single html is ${size} bytes`).toBeLessThan(15 * 1024 * 1024);
   });
 
-  it('is a production build: dev-only lab code is stripped', () => {
-    for (const name of ['corridorScene', 'runCorridorLab', 'runLightsLab', 'labScene', 'labOneBit', 'labWalk', 'labFigures', 'labSarangchae', 'autoplay'])
+  it('is a production build: no DEV-only code (sentinel, autoplay, nowebgl)', () => {
+    for (const lit of [DEV_ONLY, 'autoplay', 'nowebgl']) expect(html.includes(lit), lit).toBe(false);
+    // identifiers are mangled by the minifier, so these only guard unminified leftovers
+    for (const name of ['corridorScene', 'runCorridorLab', 'runLightsLab', 'labScene', 'labOneBit', 'labWalk', 'labFigures', 'labSarangchae'])
       expect(html.includes(name), name).toBe(false);
   });
+
+  it('the check is not vacuous: a development build of the same sources does carry the sentinel', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byeokseo-devbuild-'));
+    try {
+      execFileSync('npx', ['vite', 'build', '--mode', 'single', '--minify', 'esbuild', '--outDir', dir, '--emptyOutDir'], {
+        cwd: ROOT, stdio: 'pipe', env: { ...process.env, NODE_ENV: 'development' },
+      });
+      const dev = readFileSync(join(dir, 'index.html'), 'utf8');
+      expect(dev.includes(DEV_ONLY)).toBe(true);
+      expect(dev.includes('autoplay')).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it('contains the chapter 1 story and no plan-1 corridor code', () => {
     expect(html).toContain('s1_8');

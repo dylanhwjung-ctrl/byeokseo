@@ -1,3 +1,5 @@
+import { markDev } from './sentinel';
+markDev();
 import * as THREE from 'three';
 import { paletteFor, type Layer } from '../game/engine/OneBitPass';
 import { World } from '../game/engine/World';

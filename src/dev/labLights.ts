@@ -1,3 +1,5 @@
+import { markDev } from './sentinel';
+markDev();
 import '../ui/styles.css';
 import { EventBus } from '../core/eventBus';
 import type { StoryEvent } from '../story/events';

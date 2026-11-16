@@ -1,3 +1,5 @@
+import { markDev } from './sentinel';
+markDev();
 import type { World } from '../game/engine/World';
 import type { Sarangchae } from '../game/locations/sarangchae';
 import type { Ch1 } from '../game/chapter/ch1';
