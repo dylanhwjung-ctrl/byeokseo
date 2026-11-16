@@ -544,7 +544,7 @@ body {
   right: calc(min(21rem, 32vw) + 0.8rem + 2px);
 }
 
-/* Shown instead of the game when the browser has no WebGL2 (Task 10 improves it). */
+/* Shown instead of the game when the browser has no WebGL2. */
 .no-webgl {
   position: fixed;
   inset: 0;
@@ -607,3 +607,123 @@ body {
   border: 2px solid var(--hanji);
   pointer-events: none;
 }
+
+/* The World failed (WebGL context lost, a frame error): reload, and the save continues. */
+.fatal-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 1rem;
+  background: var(--ink);
+  color: var(--hanji);
+  font-family: 'Noto Serif KR', serif;
+  text-align: center;
+}
+
+.fatal-text {
+  margin: 0;
+  font-size: 1.1rem;
+  letter-spacing: 0.08em;
+}
+
+.fatal-reload,
+.ending-restart {
+  font: inherit;
+  color: var(--hanji);
+  background: var(--ink);
+  border: 2px solid var(--hanji);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.fatal-reload {
+  padding: 0.4rem 1.2rem;
+  font-size: 0.95rem;
+}
+
+.fatal-reload:hover,
+.fatal-reload:focus-visible,
+.ending-restart:hover,
+.ending-restart:focus-visible {
+  color: var(--ink);
+  background: var(--hanji);
+  outline: none;
+}
+
+/* 1장 끝: ink ground, "1장 끝" large, the notebook's four slots, the moments opened. */
+.ending {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6rem;
+  padding: 2rem 1rem;
+  background: var(--ink);
+  color: var(--hanji);
+  font-family: 'Noto Serif KR', serif;
+}
+
+.ending-title {
+  margin: 0 0 0.6rem;
+  font-size: 3.2rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em; /* balances the trailing letter-spacing */
+}
+
+.ending-slots {
+  margin: 0;
+  padding: 0.9rem 0 0;
+  width: min(68rem, calc(100vw - 4rem));
+  border-top: 2px solid var(--hanji);
+  list-style: none;
+  counter-reset: slot;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.ending-slot {
+  counter-increment: slot;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ending-slot::before {
+  content: counter(slot) '. ';
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+.ending-moments {
+  margin: 0;
+  width: min(68rem, calc(100vw - 4rem));
+  font-size: 0.85rem;
+  display: flex;
+  gap: 1rem;
+}
+
+.ending-label {
+  flex: none;
+  padding: 0 0.4rem;
+  color: var(--ink);
+  background: var(--hanji);
+}
+
+.ending-restart {
+  margin-top: 1rem;
+  padding: 0.15rem 0.8rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+}
+

@@ -384,7 +384,7 @@ describe('enterTableau: pointer lock and abandoned activations', () => {
 });
 
 describe('chapter 1: opening moments from the notebook', () => {
-  function setup() {
+  function setup(screen?: TransitionScreen) {
     const world = new World();
     const loc = createSarangchae();
     const bus = new EventBus<StoryEvent>();
@@ -409,6 +409,7 @@ describe('chapter 1: opening moments from the notebook', () => {
       inspection,
       notebookView: view,
       drawInk: false,
+      tableauScreen: screen,
       mountDialogue: (story) => (ui = mountUI(root, story, bus, { typeSpeed: 0, debug: false })),
     });
     ch1.start();
@@ -456,6 +457,52 @@ describe('chapter 1: opening moments from the notebook', () => {
     await flush();
     expect(t.ch1.tableauOpen).toBe('T1');
     expect(t.world.location!.id).toBe('T1');
+  });
+
+  it('the notebook (N, the tab) cannot be reached during the card or inside the moment', async () => {
+    let release: () => void = () => {};
+    const base = instantScreen();
+    const screen: TransitionScreen = {
+      ...base,
+      get covered() {
+        return base.covered;
+      },
+      card: () => new Promise<void>((r) => (release = r)),
+    };
+    const t = setup(screen);
+    t.confirmWith(['K01', 'K04', 'K05', 'K08']);
+    const toggled = vi.spyOn(t.ch1, 'toggleNotebook');
+    const tryOpen = () => {
+      t.key('KeyN');
+      expect(t.view.isOpen).toBe(false);
+      t.q('.nb-tab')!.click();
+      expect(t.view.isOpen).toBe(false);
+      t.ch1.toggleNotebook();
+      expect(t.view.isOpen).toBe(false);
+    };
+    t.key('KeyN');
+    t.qa('.nb-open')[0]!.click(); // T1
+    await flush();
+    // The card is up.
+    expect(t.ch1.tableauOpen).toBe('T1');
+    expect(t.q('.nb-tab')!.hidden).toBe(true);
+    tryOpen();
+    expect(t.view.isOpen).toBe(false);
+    release();
+    await flush();
+    // Inside the moment.
+    expect(t.world.location!.id).toBe('T1');
+    tryOpen();
+    expect(t.view.isOpen).toBe(false);
+    expect(t.world.inputMode).toBe('fp'); // nothing released the pointer (that would read as leaving)
+    expect(t.world.location!.id).toBe('T1');
+    expect(toggled).toHaveBeenCalled();
+    // Out again: N works.
+    t.key('Escape');
+    await flush();
+    expect(t.ch1.tableauOpen).toBeNull();
+    t.key('KeyN');
+    expect(t.view.isOpen).toBe(true);
   });
 
   it('exit restores present', async () => {

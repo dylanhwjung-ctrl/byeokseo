@@ -188,6 +188,65 @@ describe('StoryRuntime act tags', () => {
     expect(events.map(brief)).toEqual(['act:look:jeong', 'line:첫 줄.']);
   });
 
+  it('heldState/restoreHeld: a save taken while held resumes there; the held act does not run again', () => {
+    const a = makeActs();
+    a.bus.on((e) => {
+      if (e.type === 'act' && e.name === 'inspect_letter') a.rt.hold();
+    });
+    for (let i = 0; i < 4; i++) a.rt.advance();
+    expect(a.events.at(-1)).toEqual({ type: 'act', name: 'inspect_letter' });
+    const story = a.rt.save();
+    const held = a.rt.heldState();
+    expect(held).not.toBeNull();
+    // Plain data: survives JSON (it goes to localStorage).
+    const copy = JSON.parse(JSON.stringify(held));
+
+    const b = makeActs();
+    b.rt.load(story);
+    b.rt.restoreHeld(copy);
+    b.rt.advance();
+    expect(b.events.map(brief)).toEqual(['act:return_letter', 'line:넷째 줄.']);
+    // The original goes on the same way (its held state was only copied).
+    a.events.length = 0;
+    a.rt.advance();
+    expect(a.events.map(brief)).toEqual(['act:return_letter', 'line:넷째 줄.']);
+    // Not held: null; load() alone drops a held position.
+    expect(b.rt.heldState()).toBeNull();
+    const c = makeActs();
+    c.rt.load(story);
+    c.rt.advance();
+    expect(c.events.map(brief)).toEqual(['line:다섯째 줄.']);
+  });
+
+  it('shownState/replay: the line (or the choices) on screen is shown again without moving the story', () => {
+    const { rt, events } = make();
+    rt.jumpTo('1-1');
+    expect(rt.shownState()).toBeNull();
+    rt.advance();
+    rt.advance();
+    const shown = rt.shownState();
+    expect(shown).toEqual(lines(events).at(-1));
+    const story = rt.save();
+
+    const b = make();
+    b.rt.load(story);
+    b.rt.replay(JSON.parse(JSON.stringify(shown)));
+    expect(b.events).toEqual([shown]);
+    expect(b.rt.save()).toBe(story);
+    expect(b.rt.shownState()).toEqual(shown);
+
+    // At the 1-5 choices: replay shows the current choices from the story state.
+    const c = make();
+    c.rt.jumpTo('1-5');
+    for (let i = 0; i < 4 && !c.events.some((e) => e.type === 'choices'); i++) c.rt.advance();
+    const choices = c.events.find((e) => e.type === 'choices');
+    expect(c.rt.shownState()).toEqual({ type: 'choices' });
+    const d = make();
+    d.rt.load(c.rt.save());
+    d.rt.replay({ type: 'choices' });
+    expect(d.events).toEqual([choices]);
+  });
+
   it('hold() outside an act listener does nothing', () => {
     const { rt, events } = makeActs();
     rt.hold();

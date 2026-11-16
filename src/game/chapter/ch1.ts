@@ -1,10 +1,11 @@
 import type { EventBus } from '../../core/eventBus';
 import type { StoryEvent } from '../../story/events';
-import type { StoryRuntime } from '../../story/runtime';
+import type { HeldState, ShownState, StoryRuntime } from '../../story/runtime';
 import type { MountedUI, StoryPort } from '../../ui/dialogue';
 import type { World } from '../engine/World';
 import type { Sarangchae } from '../locations/sarangchae';
 import type { MarkId } from '../inspect/marks';
+import { LETTER_MARKS } from '../inspect/letterContent';
 import type { NotebookView } from '../notebook/NotebookView';
 import { abandonTableau, enterTableau, exitTableau } from '../tableau/tableau';
 import { createTableau } from '../tableau/moments';
@@ -21,6 +22,7 @@ import {
   type TableauId,
 } from '../notebook/notebook';
 import { CH1_ACTIONS, Ch1Actions } from './actions';
+import type { Ch1Summary } from './ending';
 
 /**
  * - arrive: in the yard, walking; no dialogue. Using the cushion sits down and starts the story.
@@ -30,14 +32,59 @@ import { CH1_ACTIONS, Ch1Actions } from './actions';
  * - leaving: standing, walking; the gate is enabled. Using it ends the chapter.
  * - ended: the chapter-end notice.
  */
-export type Ch1Phase = 'arrive' | 'seated_dialogue' | 'inspecting' | 'after_confirm' | 'leaving' | 'ended';
+export const CH1_PHASES = ['arrive', 'seated_dialogue', 'inspecting', 'after_confirm', 'leaving', 'ended'] as const;
+export type Ch1Phase = (typeof CH1_PHASES)[number];
+
+/**
+ * Chapter 1's saved state (`Ch1.snapshot`, `Ch1.start(saved)`). Plain JSON.
+ * - `story`: the ink state; `held`: where the runtime was held (inspecting, leaving), so the held
+ *   act is not run again; `shown`: the line (or choices) on screen, shown again on resume.
+ * - `opened`: the reconstructed moments opened so far (the chapter-end screen lists them).
+ * A moment open at save time is not saved: the game resumes in the present.
+ */
+export interface Ch1Save {
+  phase: Ch1Phase;
+  notebook: NotebookState;
+  foundMarks: MarkId[];
+  story: string;
+  held: HeldState | null;
+  shown: ShownState;
+  opened: TableauId[];
+}
+
+const MARK_IDS: readonly string[] = LETTER_MARKS.map((m) => m.id);
+const TABLEAU_IDS: readonly string[] = ['T1', 'T2', 'T3'];
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const isMarkList = (x: unknown): x is MarkId[] => Array.isArray(x) && x.every((m) => MARK_IDS.includes(m as string));
+const isLine = (x: unknown): boolean =>
+  isObj(x) && x.type === 'line' && (x.speaker === null || typeof x.speaker === 'string') && typeof x.text === 'string' && typeof x.system === 'boolean';
+const isAct = (x: unknown): boolean =>
+  isObj(x) && x.type === 'act' && typeof x.name === 'string' && (x.arg === undefined || typeof x.arg === 'string');
+
+/** Whether `x` has the shape of a `Ch1Save` (a save read back from storage). */
+export function isCh1Save(x: unknown): x is Ch1Save {
+  if (!isObj(x)) return false;
+  const nb = x.notebook;
+  if (!CH1_PHASES.includes(x.phase as Ch1Phase)) return false;
+  if (!isObj(nb) || !isMarkList(nb.found) || typeof nb.confirmed !== 'boolean') return false;
+  if (!Array.isArray(nb.slots) || nb.slots.length !== emptyNotebook().slots.length) return false;
+  if (!nb.slots.every((m) => m === null || MARK_IDS.includes(m as string))) return false;
+  if (!isMarkList(x.foundMarks) || typeof x.story !== 'string') return false;
+  const held = x.held;
+  if (held !== null && !(isObj(held) && Array.isArray(held.acts) && held.acts.every(isAct) && (held.line === null || isLine(held.line)))) return false;
+  const shown = x.shown;
+  if (shown !== null && !(isLine(shown) || (isObj(shown) && shown.type === 'choices'))) return false;
+  return Array.isArray(x.opened) && x.opened.every((t) => TABLEAU_IDS.includes(t as string));
+}
 
 /**
  * The letter inspection screen (Task 7). `onConfirm` runs when the player confirms; `onFound`
  * once per trace the first time it is found.
  */
 export interface InspectionScreen {
-  open(onConfirm: () => void, onFound?: (id: MarkId) => void): void;
+  /** `alreadyFound`: traces found before (a resumed save): they count as found, without a flash. */
+  open(onConfirm: () => void, onFound?: (id: MarkId) => void, alreadyFound?: ReadonlySet<MarkId>): void;
   close(): void;
 }
 
@@ -61,6 +108,13 @@ export interface Ch1Deps {
   /** Mounts the dialogue UI on the given story port (the chapter gates the runtime behind it). */
   mountDialogue(story: StoryPort): MountedUI;
   onPhase?(phase: Ch1Phase): void;
+  /**
+   * Writes a save (e.g. `saveGame`). Called once things settle after a phase change, a found
+   * trace, a notebook change, a moment opened or a new line on screen; and at once by `saveNow`.
+   */
+  persist?(save: Ch1Save): void;
+  /** The chapter is over (the gate was used): show the chapter-end screen. */
+  onEnded?(summary: Ch1Summary): void;
 }
 
 /**
@@ -88,7 +142,13 @@ export class Ch1 {
   private nbPrevMode: 'fp' | 'inspect' = 'fp';
   /** The reconstructed moment open over the present, and what to put back on the way out. */
   private moment: { id: TableauId; uiWasHidden: boolean; leaving: boolean } | null = null;
+  private readonly openedSet = new Set<TableauId>();
   private readonly cleanup: (() => void)[] = [];
+  /** The gate is resuming the story: hidden system lines may skip through the gated port. */
+  private passThrough = false;
+  private saveQueued = false;
+  /** After a fatal error (`halt`) or `dispose`: no more input to the story, no more saves. */
+  private halted = false;
 
   constructor(deps: Ch1Deps) {
     this.deps = deps;
@@ -119,13 +179,22 @@ export class Ch1 {
     return this.moment?.id ?? null;
   }
 
+  /** The reconstructed moments opened so far, in order T1 · T2 · T3. */
+  get opened(): TableauId[] {
+    return [...this.openedSet].sort();
+  }
+
   /** Whether the notebook is open over the present layer (not during the inspection). */
   get notebookOpen(): boolean {
     return !!this.deps.notebookView?.isOpen && this.phase !== 'inspecting';
   }
 
-  /** Mounts the dialogue, puts the player in the yard and waits for them to sit. */
-  start(): void {
+  /**
+   * Mounts the dialogue, puts the player in the yard and waits for them to sit. With `saved`
+   * (a `snapshot`, e.g. after a reload) it continues from there instead; a save that does not
+   * load starts in the yard.
+   */
+  start(saved?: Ch1Save | null): void {
     const { world, loc, runtime, bus } = this.deps;
     const story: StoryPort = {
       advance: () => {
@@ -139,10 +208,18 @@ export class Ch1 {
     this.ui.setHidden(true);
     this.cleanup.push(bus.on((e) => this.onStoryEvent(e)));
 
-    loc.cushion.enabled = () => this.phase === 'arrive' && world.fp.mode === 'walk';
-    loc.cushion.onUse = () => this.sit();
-    loc.exitGate.onUse = () => this.leave();
+    const { cushion, exitGate } = loc;
+    const was = { enabled: cushion.enabled, sit: cushion.onUse, exit: exitGate.onUse };
+    cushion.enabled = () => this.phase === 'arrive' && world.fp.mode === 'walk';
+    cushion.onUse = () => this.sit();
+    exitGate.onUse = () => this.leave();
     loc.setExitEnabled(false);
+    this.cleanup.push(() => {
+      cushion.enabled = was.enabled;
+      cushion.onUse = was.sit;
+      exitGate.onUse = was.exit;
+      loc.setExitEnabled(false);
+    });
     const locUpdate = loc.update;
     loc.update = (dt) => {
       locUpdate?.call(loc, dt);
@@ -154,7 +231,112 @@ export class Ch1 {
 
     this.wireNotebook();
     world.setLocation(loc);
-    this.setPhase('arrive');
+    if (!saved || !this.restore(saved)) this.setPhase('arrive');
+  }
+
+  /**
+   * Puts the chapter back as `s` left it, in the present (a moment open at save time is not
+   * reopened). The ink state, the held position and the line on screen come back as they were;
+   * no act runs again. False (nothing changed) when the story state does not load.
+   */
+  private restore(s: Ch1Save): boolean {
+    const { world, loc, runtime } = this.deps;
+    try {
+      runtime.load(s.story);
+    } catch (err) {
+      console.error('[ch1] the saved story does not load; starting in the yard', err);
+      return false;
+    }
+    runtime.restoreHeld(s.held);
+    this.nb = { found: [...s.notebook.found], slots: [...s.notebook.slots], confirmed: s.notebook.confirmed };
+    for (const id of s.foundMarks) this.found.add(id);
+    for (const id of s.opened) this.openedSet.add(id);
+    this.deps.notebookView?.render(this.nb);
+    const seatDown = () => {
+      world.fp.sit(loc.seat.pos, loc.seat.yaw);
+      this.actions.look('sit', 0);
+    };
+    const putAway = () => {
+      this.letter.visible = false;
+      world.requestShadowUpdate();
+    };
+    switch (s.phase) {
+      case 'arrive':
+        this.setPhase('arrive');
+        break;
+      case 'seated_dialogue':
+      case 'after_confirm':
+        seatDown();
+        if (s.phase === 'after_confirm') {
+          putAway();
+          this.deps.notebookView?.setTabEnabled(this.nb.confirmed);
+        }
+        this.setPhase(s.phase);
+        this.ui?.setHidden(false);
+        if (s.shown) runtime.replay(s.shown);
+        else runtime.advance();
+        break;
+      case 'inspecting':
+        seatDown();
+        this.openInspection();
+        break;
+      case 'leaving':
+        seatDown();
+        putAway();
+        this.standForGate(0);
+        this.deps.notebookView?.setTabEnabled(this.nb.confirmed);
+        break;
+      case 'ended':
+        putAway();
+        this.end();
+        break;
+    }
+    return true;
+  }
+
+  /** The chapter's state as a save (see `Ch1Save`). */
+  snapshot(): Ch1Save {
+    const { runtime } = this.deps;
+    return {
+      phase: this.phase,
+      notebook: { found: [...this.nb.found], slots: [...this.nb.slots], confirmed: this.nb.confirmed },
+      foundMarks: [...this.found],
+      story: runtime.save(),
+      held: runtime.heldState(),
+      shown: runtime.shownState(),
+      opened: this.opened,
+    };
+  }
+
+  /** Writes a save now (`persist`). Never throws. */
+  saveNow(): void {
+    if (!this.deps.persist || this.halted) return;
+    try {
+      this.deps.persist(this.snapshot());
+    } catch (err) {
+      console.warn('[ch1] cannot save', err);
+    }
+  }
+
+  /** A fatal error: save at once, then stop (no more story input, no more saves). */
+  halt(): void {
+    this.saveNow();
+    this.freeze();
+  }
+
+  /** Stops without saving (the page is about to reload, e.g. "처음부터" after the save was cleared). */
+  freeze(): void {
+    this.halted = true;
+  }
+
+  /** Saves once the current input has been handled (several changes in one go save once). */
+  private scheduleSave(): void {
+    if (!this.deps.persist || this.halted || this.saveQueued) return;
+    this.saveQueued = true;
+    queueMicrotask(() => {
+      this.saveQueued = false;
+      this.saveNow();
+    });
   }
 
   private wireNotebook(): void {
@@ -175,8 +357,10 @@ export class Ch1 {
   }
 
   private setNotebook(s: NotebookState): void {
+    const changed = s !== this.nb;
     this.nb = s;
     this.deps.notebookView?.render(s);
+    if (changed) this.scheduleSave();
   }
 
   /** Copies a found trace into the first empty slot (the notebook's "옮겨 적기"). */
@@ -205,6 +389,8 @@ export class Ch1 {
     this.deps.notebookView?.setTabEnabled(false);
     this.moment = { id, uiWasHidden: this.ui?.hidden ?? true, leaving: false };
     this.ui?.setHidden(true);
+    this.openedSet.add(id);
+    this.scheduleSave();
     this.deps.onOpenTableau?.(id);
     const t = createTableau(id, { slots: this.nb.slots, identified: new Set(), drawInk: this.deps.drawInk });
     try {
@@ -274,15 +460,24 @@ export class Ch1 {
     runtime.advance();
   }
 
-  /** The gate: resume the story (it ends the chapter with `chapter_end`). */
+  /**
+   * The gate: resume the story (it ends the chapter with `chapter_end`). While it runs, a hidden
+   * system line may skip on through the gated port (the dialogue's own "next"); a visible line
+   * after `enable_exit` would wait with nobody to answer it, so ch1.ink has none (tested).
+   */
   leave(): void {
-    if (this.phase !== 'leaving') return;
-    this.deps.runtime.advance();
+    if (this.phase !== 'leaving' || this.halted) return;
+    this.passThrough = true;
+    try {
+      this.deps.runtime.advance();
+    } finally {
+      this.passThrough = false;
+    }
     if (this.phase === 'leaving') this.end(); // an ink without chapter_end still ends here
   }
 
   onAct(name: string, arg?: string): void {
-    const { world, loc, runtime } = this.deps;
+    const { runtime } = this.deps;
     switch (name) {
       case 'look':
         if (arg === 'jeong' || arg === 'letter') this.actions.look(arg);
@@ -293,39 +488,59 @@ export class Ch1 {
         return;
       case 'inspect_letter':
         runtime.hold();
-        this.setPhase('inspecting');
-        this.ui?.setHidden(true);
-        world.setInputMode('inspect');
-        // The investigator holds the letter: the copy on the table is gone until it is put back.
-        this.letter.visible = false;
-        this.deps.notebookView?.setTabEnabled(false);
-        this.setNotebook(this.nb);
-        this.deps.notebookView?.show();
-        this.deps.inspection.open(
-          () => this.onInspectConfirmed(),
-          (id) => {
-            this.found.add(id);
-            this.setNotebook(withFound(this.nb, id));
-          },
-        );
+        this.openInspection();
         return;
       case 'return_letter':
         this.actions.returnLetter();
         return;
       case 'enable_exit':
         runtime.hold();
-        this.ui?.setHidden(true);
-        world.fp.stand();
-        this.actions.look('gate', CH1_ACTIONS.gateLookSeconds);
-        loc.setExitEnabled(true);
-        this.setPhase('leaving');
+        this.standForGate(CH1_ACTIONS.gateLookSeconds);
         return;
       case 'chapter_end':
+        // Held for good: the story's own end ("— 끝 —") never shows; the chapter-end screen does.
+        runtime.hold();
         this.end();
         return;
       default:
         console.warn(`[ch1] unknown act: ${name}${arg !== undefined ? `:${arg}` : ''}`);
     }
+  }
+
+  /**
+   * The inspection screen opens (the story is held): the letter is in hand, the notebook beside
+   * it. Traces found before (a resumed save) count as found already.
+   */
+  private openInspection(): void {
+    const view = this.deps.notebookView;
+    this.setPhase('inspecting');
+    this.ui?.setHidden(true);
+    this.deps.world.setInputMode('inspect');
+    // The investigator holds the letter: the copy on the table is gone until it is put back.
+    this.letter.visible = false;
+    view?.setTabEnabled(false);
+    view?.render(this.nb);
+    view?.show();
+    this.deps.inspection.open(
+      () => this.onInspectConfirmed(),
+      (id) => {
+        if (this.halted) return;
+        this.found.add(id);
+        this.setNotebook(withFound(this.nb, id));
+        this.scheduleSave();
+      },
+      new Set(this.found),
+    );
+  }
+
+  /** `enable_exit`: stand up facing the gate, the gate enabled. */
+  private standForGate(lookSeconds: number): void {
+    const { world, loc } = this.deps;
+    this.ui?.setHidden(true);
+    world.fp.stand();
+    this.actions.look('gate', lookSeconds);
+    loc.setExitEnabled(true);
+    this.setPhase('leaving');
   }
 
   /** The inspection was confirmed: close it and let the story go on. */
@@ -349,15 +564,25 @@ export class Ch1 {
     this.actions.update(dt);
   }
 
+  /**
+   * Takes the chapter down: an open moment is abandoned, an open inspection closed, the dialogue
+   * disposed, the cushion and gate handlers put back as they were. Saves nothing more.
+   */
   dispose(): void {
+    this.halted = true;
     if (this.moment) abandonTableau(this.deps.world);
     this.moment = null;
+    if (this.phase === 'inspecting') this.deps.inspection.close();
     for (const off of this.cleanup.splice(0)) off();
+    this.ui?.dispose();
+    this.ui = null;
     this.actions.dispose();
   }
 
   /** Player input may advance the story only while a conversation is going on. */
   private get storyOpen(): boolean {
+    if (this.halted) return false;
+    if (this.passThrough) return true;
     return (this.phase === 'seated_dialogue' || this.phase === 'after_confirm') && !this.notebookOpen && !this.moment;
   }
 
@@ -365,23 +590,31 @@ export class Ch1 {
     this.closeNotebook();
     this.deps.notebookView?.setTabEnabled(false);
     this.deps.loc.setExitEnabled(false);
-    this.deps.world.setInputMode('inspect'); // pointer free, no crosshair over the end notice
+    this.deps.world.setInputMode('inspect'); // pointer free, no crosshair over the end screen
     this.setPhase('ended');
+    this.deps.onEnded?.({ slots: [...this.nb.slots], opened: this.opened });
   }
 
   private setPhase(p: Ch1Phase): void {
     this.phase = p;
     this.deps.onPhase?.(p);
+    this.scheduleSave();
   }
 
   private onStoryEvent(e: StoryEvent): void {
     if (e.type === 'act') this.onAct(e.name, e.arg);
     else if (e.type === 'choices') this.deps.world.fp.unlock(); // the player clicks the choices (digits work too)
+    if (e.type === 'line' || e.type === 'choices') this.scheduleSave();
   }
 
-  /** A click on the view with nothing hovered: "next" on a waiting line. While choosing, leave the pointer free. */
+  /**
+   * A click on the view with nothing hovered. Unlocked, it only grabs the mouse again (the World
+   * locks the pointer after this); locked, it is "next" on a waiting line. While choosing, leave
+   * the pointer free.
+   */
   private onCanvasClick(): boolean {
     if (this.ui?.choosing) return false;
+    if (!this.deps.world.fp.locked) return true;
     if (this.storyOpen && this.ui?.waiting) this.ui.advance();
     return true;
   }

@@ -191,14 +191,16 @@ export class LetterInspect {
 
   /**
    * Holds the letter up in front of the current (seated) eye. The World goes to 'inspect' input,
-   * its camera is driven from here, the location's lights are dimmed. Nothing is found yet.
+   * its camera is driven from here, the location's lights are dimmed. Nothing is found yet,
+   * except `alreadyFound` (a resumed save): those count as found and are not reported again.
    */
-  open(host: HTMLElement, onFound: (id: MarkId) => void): void {
+  open(host: HTMLElement, onFound: (id: MarkId) => void, alreadyFound?: Iterable<MarkId>): void {
     if (this.isOpen) this.close();
     const world = this.world;
     this.host = host;
     this.onFound = onFound;
     this.foundSet.clear();
+    for (const id of alreadyFound ?? []) this.foundSet.add(id);
     this.seen.clear();
     this.zoom = 1;
     this.panX = this.panY = 0;
@@ -634,9 +636,9 @@ export function createLetterInspection(world: World, host: HTMLElement, opts: { 
   const inspect = new LetterInspect(world, opts);
   return {
     inspect,
-    open(_onConfirm, onFound) {
+    open(_onConfirm, onFound, alreadyFound) {
       this.close();
-      inspect.open(host, (id) => onFound?.(id));
+      inspect.open(host, (id) => onFound?.(id), alreadyFound);
     },
     close() {
       inspect.close();

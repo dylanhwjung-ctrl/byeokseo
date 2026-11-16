@@ -36,6 +36,7 @@ export async function runAutoplay(
 ): Promise<void> {
   const { app, world, loc, ch1, letter } = ctx;
   if (stage === 'moment') return runMoment(ctx);
+  if (stage === 'full' || stage === 'reload' || stage === 'resumed' || stage === 'fatal') return runSaveStages(stage, ctx);
   const target = AUTOPLAY_STAGES.indexOf(stage as AutoplayStage);
   if (target < 0) {
     console.warn(`[autoplay] unknown stage "${stage}"; known: ${AUTOPLAY_STAGES.join(', ')}`);
@@ -249,3 +250,133 @@ async function runMoment(ctx: { app: HTMLElement; world: World; loc: Sarangchae;
     document.title = 'autoplay:error';
   }
 }
+
+type Ctx = { app: HTMLElement; world: World; loc: Sarangchae; ch1: Ch1; letter: LetterInspection };
+
+/**
+ * Task 10 stages (each sets `document.title` to `autoplay:<stage>` when ready):
+ * - `full&slots=K01,K02,K05,K08`: the whole chapter: sit, talk, choose, find all eight traces,
+ *   copy the four given slots, confirm, open every moment they allow (Esc out of each), read on,
+ *   walk to the gate, use it: the 1장 끝 screen. `body[data-autoplay]` lists what opened.
+ * - `reload`: to the inspection, three traces found and two copied, then a real page reload to
+ *   `?autoplay=resumed` (which keeps the save): it must come back inspecting with the same marks.
+ * - `resumed`: only waits and reports (phase, found, slots).
+ * - `fatal`: seated, then a real WebGL context loss (WEBGL_lose_context): the reload notice; the
+ *   report says whether the save was written.
+ */
+async function runSaveStages(stage: string, ctx: Ctx): Promise<void> {
+  const { app, world, loc, ch1, letter } = ctx;
+  const params = new URLSearchParams(location.search);
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const until = async (done: () => boolean, what: string, tries = 400) => {
+    for (let i = 0; !done(); i++) {
+      if (i > tries) throw new Error(`autoplay: never got ${what}`);
+      await wait(25);
+    }
+  };
+  const ui = () => ch1.dialogue!;
+  const nextUntil = async (done: () => boolean) => {
+    for (let i = 0; !done(); i++) {
+      if (i > 80) throw new Error('autoplay: never got there');
+      ui().advance();
+      await wait(40);
+    }
+  };
+  const click = (sel: string) => {
+    const b = app.querySelector<HTMLElement>(sel);
+    if (!b) throw new Error(`autoplay: no ${sel}`);
+    b.click();
+  };
+  const toInspection = async () => {
+    await wait(600);
+    loc.cushion.onUse();
+    await nextUntil(() => app.querySelector('.choice') !== null);
+    app.querySelector<HTMLElement>('.choice')!.click();
+    await nextUntil(() => ch1.phase === 'inspecting');
+    await wait(300);
+  };
+  const look = async (id: MarkId, zoom: number) => {
+    const [u, v] = regionCenter(markDef(id));
+    letter.inspect.focus(u, v, zoom);
+    await wait(250);
+  };
+  const report = (extra: string) => {
+    const nb = ch1.notebook;
+    document.body.dataset.autoplay = `${stage} phase=${ch1.phase} found=${[...ch1.foundMarks].join(',')} slots=${nb.slots.join(',')} opened=${ch1.opened.join(',')} ${extra}`.trim();
+    document.title = `autoplay:${stage}`;
+  };
+  try {
+    if (stage === 'resumed') {
+      await wait(1500);
+      report(`inspectFound=${[...letter.inspect.found].join(',')} inspectOpen=${letter.inspect.isOpen} before[${sessionStorage.getItem('autoplay-before-reload') ?? '-'}]`);
+      return;
+    }
+    if (stage === 'fatal') {
+      await wait(600);
+      loc.cushion.onUse();
+      await wait(1600);
+      const gl = world.canvas?.getContext('webgl2');
+      const ext = gl?.getExtension('WEBGL_lose_context');
+      if (!ext) throw new Error('autoplay: no WEBGL_lose_context');
+      ext.loseContext();
+      await until(() => app.querySelector('.fatal-notice') !== null, 'the fatal notice');
+      await wait(400);
+      const saved = (await import('../game/save')).loadGame();
+      report(`saved=${saved ? saved.ch1.phase : 'none'} failed=${world.failed}`);
+      return;
+    }
+    await toInspection();
+    if (stage === 'reload') {
+      await look('K01', 2);
+      await look('K04', 2.3);
+      await look('K07', 2);
+      letter.inspect.focus(0.5, 0.5, 1);
+      click('[data-key="copy-K01"]');
+      click('[data-key="copy-K04"]');
+      await wait(300);
+      sessionStorage.setItem('autoplay-before-reload', `found=${[...ch1.foundMarks].join(',')} slots=${ch1.notebook.slots.join(',')}`);
+      location.replace(`${location.pathname}?autoplay=resumed`);
+      return;
+    }
+    // full
+    const slots = (params.get('slots') ?? 'K01,K04,K05,K08').split(',') as MarkId[];
+    for (const [id, z] of [['K01', 2], ['K02', 2], ['K03', 2], ['K04', 2.3], ['K05', 2.3], ['K07', 2], ['K06', 3.2]] as [MarkId, number][]) await look(id, z);
+    letter.inspect.setLight(15);
+    await wait(250);
+    letter.inspect.setLight(55);
+    letter.inspect.focus(0.5, 0.5, 1);
+    await wait(200);
+    for (const id of slots) click(`[data-key="copy-${id}"]`);
+    click('.nb-confirm');
+    await wait(4200);
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const id = ch1.notebook.slots[i];
+      const t = id ? markDef(id).tableau : undefined;
+      if (!t || seen.includes(t)) continue;
+      seen.push(t);
+      click('.nb-tab');
+      await wait(300);
+      click(`[data-key="open-${i}"]`);
+      const cover = app.querySelector<HTMLElement>('.tableau-cover')!;
+      await until(() => ch1.tableauOpen === t && cover.hidden === true, `into ${t}`, 800);
+      await wait(500);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+      await until(() => ch1.tableauOpen === null && cover.hidden === true, `out of ${t}`, 800);
+      await wait(300);
+    }
+    await nextUntil(() => ch1.phase === 'leaving');
+    await wait(1800);
+    world.fp.restore({ mode: 'walk', pos: { x: 0, y: 0, z: 7.3 }, yaw: Math.PI, pitch: 0, seatYaw: Math.PI });
+    await wait(600);
+    world.useHovered();
+    await until(() => app.querySelector('.ending') !== null, 'the ending');
+    await wait(600);
+    const names = app.querySelector('.ending-names')?.textContent ?? '';
+    report(`ending="${names}" endingSlots=${app.querySelectorAll('.ending-slot').length}`);
+  } catch (err) {
+    console.error('[autoplay]', err);
+    document.title = 'autoplay:error';
+  }
+}
+

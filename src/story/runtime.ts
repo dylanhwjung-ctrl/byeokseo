@@ -8,8 +8,18 @@ export type PresetValue = string | number | boolean;
 const STAGE_KEYS = ['bg', 'cam', 'light', 'sfx'] as const;
 
 type ActEvent = Extract<StoryEvent, { type: 'act' }>;
+type LineEvent = Extract<StoryEvent, { type: 'line' }>;
 /** A line whose acts were not all emitted yet (an act listener held). */
-type Pending = { acts: ActEvent[]; line: Extract<StoryEvent, { type: 'line' }> | null };
+type Pending = { acts: ActEvent[]; line: LineEvent | null };
+
+/**
+ * Where a held `advance()` stopped (see `StoryRuntime.hold`): plain data, kept outside the ink
+ * state, so a save taken while held can resume there (`heldState` / `restoreHeld`).
+ */
+export type HeldState = Pending;
+
+/** What the player last saw from the story: a line, or the choices (`shownState` / `replay`). */
+export type ShownState = LineEvent | { type: 'choices' } | null;
 
 /** `look:jeong` → { name: 'look', arg: 'jeong' }; `pour` → { name: 'pour' }. */
 function parseAct(value: string): ActEvent {
@@ -23,6 +33,7 @@ export class StoryRuntime {
   private bus: EventBus<StoryEvent>;
   /** Where a held `advance()` stopped (see `hold`). */
   private held: Pending | null = null;
+  private shown: ShownState = null;
   private holding = false;
   private inAdvance = false;
 
@@ -62,6 +73,7 @@ export class StoryRuntime {
       for (const [name, value] of entries) fresh[name] = value;
       story.ChoosePathString(knot);
       this.held = null;
+      this.shown = null;
     } catch (err) {
       story.state.LoadJson(before);
       throw err;
@@ -105,12 +117,8 @@ export class StoryRuntime {
           text.trim() === '' ? null : { type: 'line', speaker, text, system };
         if (this.resume({ acts, line })) return;
       }
-      if (story.currentChoices.length > 0) {
-        this.bus.emit({
-          type: 'choices',
-          options: story.currentChoices.map((c) => ({ index: c.index, text: c.text })),
-        });
-      } else {
+      if (!this.emitChoices()) {
+        this.shown = null;
         this.bus.emit({ type: 'end' });
       }
     } finally {
@@ -134,6 +142,47 @@ export class StoryRuntime {
     return vars[name];
   }
 
+  /** Emits the current choices (if any). */
+  private emitChoices(): boolean {
+    const choices = this.story.currentChoices;
+    if (choices.length === 0) return false;
+    this.shown = { type: 'choices' };
+    this.bus.emit({ type: 'choices', options: choices.map((c) => ({ index: c.index, text: c.text })) });
+    return true;
+  }
+
+  /** A copy of the held position (null when not held). Plain JSON data. */
+  heldState(): HeldState | null {
+    return this.held ? (JSON.parse(JSON.stringify(this.held)) as HeldState) : null;
+  }
+
+  /**
+   * Puts back a held position taken with `heldState` (after `load`): the next `advance()` carries
+   * on from there, without running the act that held again.
+   */
+  restoreHeld(s: HeldState | null): void {
+    this.held = s ? (JSON.parse(JSON.stringify(s)) as HeldState) : null;
+  }
+
+  /** The line or choices last shown (null before the first, after the end or a jump). */
+  shownState(): ShownState {
+    return this.shown ? (JSON.parse(JSON.stringify(this.shown)) as ShownState) : null;
+  }
+
+  /**
+   * Shows `s` again without moving the story (after `load`, to put the screen back): a line is
+   * emitted as it was; choices are emitted from the current story state.
+   */
+  replay(s: ShownState): void {
+    if (!s) return;
+    if (s.type === 'choices') {
+      this.emitChoices();
+      return;
+    }
+    this.shown = { ...s };
+    this.bus.emit({ ...s });
+  }
+
   /**
    * Emits a parsed line's acts, then the line. Returns true when `advance()` is done: the line was
    * emitted, or a listener held (the rest is kept in `held`). False: a tag-only line, go on.
@@ -148,6 +197,7 @@ export class StoryRuntime {
     }
     this.held = null;
     if (!p.line) return false;
+    this.shown = p.line;
     this.bus.emit(p.line);
     return true;
   }
@@ -160,8 +210,10 @@ export class StoryRuntime {
     return this.story.state.ToJson();
   }
 
+  /** Loads an ink state (`save`). Drops a held position and what was shown (see `restoreHeld` / `replay`). */
   load(json: string): void {
     this.story.state.LoadJson(json);
     this.held = null;
+    this.shown = null;
   }
 }

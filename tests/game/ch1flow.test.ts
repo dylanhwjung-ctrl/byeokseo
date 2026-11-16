@@ -8,15 +8,18 @@ import { mountUI, type MountedUI } from '../../src/ui/dialogue';
 import { World } from '../../src/game/engine/World';
 import { createSarangchae } from '../../src/game/locations/sarangchae';
 import { Ch1, type Ch1Phase } from '../../src/game/chapter/ch1';
+import { mountEnding, type Ch1Summary } from '../../src/game/chapter/ending';
+import { markDef } from '../../src/game/inspect/letterContent';
 import type { MarkId } from '../../src/game/inspect/marks';
+import { compileInkFile } from '../../scripts/compile-ink';
 
 const DEG = Math.PI / 180;
 
-function setup() {
+function setup(story: object = storyJson) {
   const world = new World();
   const loc = createSarangchae();
   const bus = new EventBus<StoryEvent>();
-  const runtime = new StoryRuntime(storyJson, bus);
+  const runtime = new StoryRuntime(story, bus);
   const events: StoryEvent[] = [];
   bus.on((e) => events.push(e));
   const root = document.createElement('div');
@@ -31,6 +34,7 @@ function setup() {
     close: vi.fn(),
   };
   const phases: Ch1Phase[] = [];
+  const onEnded = vi.fn((_s: Ch1Summary) => {});
   let ui: MountedUI | null = null;
   const ch1 = new Ch1({
     world,
@@ -40,6 +44,7 @@ function setup() {
     inspection,
     mountDialogue: (story) => (ui = mountUI(root, story, bus, { typeSpeed: 0, debug: false })),
     onPhase: (p) => phases.push(p),
+    onEnded,
   });
   ch1.start();
   const q = (sel: string) => root.querySelector<HTMLElement>(sel);
@@ -69,10 +74,30 @@ function setup() {
     ui?.dispose();
     world.dispose();
   });
-  return { world, loc, runtime, events, root, inspection, phases, ch1, q, key, lines, acts, spaceUntil, click, confirmInspection, confirmBare, findMark };
+  return { world, loc, runtime, events, root, inspection, phases, onEnded, ch1, q, key, lines, acts, spaceUntil, click, confirmInspection, confirmBare, findMark, getUi: () => ui };
 }
 
 let cleanups: (() => void)[] = [];
+
+/** Attaches the controller to a canvas and fakes `document.pointerLockElement` (jsdom has no pointer lock). */
+function fakePointerLock(world: World): { locked: boolean } {
+  const canvas = document.createElement('canvas');
+  document.body.append(canvas);
+  world.fp.attach(canvas);
+  const state = { locked: false };
+  const desc = Object.getOwnPropertyDescriptor(Document.prototype, 'pointerLockElement');
+  Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => (state.locked ? canvas : null) });
+  const doc = document as unknown as { exitPointerLock?: () => void };
+  const exit = doc.exitPointerLock;
+  doc.exitPointerLock = () => void (state.locked = false);
+  cleanups.push(() => {
+    doc.exitPointerLock = exit;
+    if (desc) Object.defineProperty(document, 'pointerLockElement', desc);
+    else delete (document as unknown as Record<string, unknown>).pointerLockElement;
+    canvas.remove();
+  });
+  return state;
+}
 afterEach(() => {
   for (const c of cleanups.splice(0)) c();
   vi.useRealTimers();
@@ -121,7 +146,9 @@ describe('chapter 1 flow', () => {
 
     t.loc.exitGate.onUse();
     expect(t.ch1.phase).toBe('ended');
-    expect(t.q('.end-notice')!.hidden).toBe(false);
+    // The chapter-end screen takes over: the story's own end notice never shows.
+    expect(t.q('.end-notice')!.hidden).toBe(true);
+    expect(t.onEnded).toHaveBeenCalledTimes(1);
     expect(t.phases).toEqual(['arrive', 'seated_dialogue', 'inspecting', 'after_confirm', 'leaving', 'ended']);
   });
 
@@ -201,10 +228,18 @@ describe('chapter 1 flow', () => {
     expect(lock).not.toHaveBeenCalled();
   });
 
-  it('a canvas click with nothing hovered advances a waiting line (like clicking the box)', () => {
+  it('a canvas click with nothing hovered advances a waiting line only while the pointer is locked; unlocked it only grabs the mouse', () => {
     const t = setup();
+    const lockEl = fakePointerLock(t.world);
+    const lock = vi.spyOn(t.world.fp, 'lock');
     t.loc.cushion.onUse();
     const before = t.q('.dialogue-text')!.textContent;
+    // Unlocked (after Esc, or before the first click): the click re-grabs the mouse, nothing is said.
+    t.click();
+    expect(t.q('.dialogue-text')!.textContent).toBe(before);
+    expect(lock).toHaveBeenCalledTimes(1);
+    // Locked: the click is "next".
+    lockEl.locked = true;
     t.click();
     expect(t.q('.dialogue-text')!.textContent).not.toBe(before);
   });
@@ -316,5 +351,113 @@ describe('chapter 1 flow', () => {
     t.confirmBare();
     expect(t.ch1.phase).toBe('after_confirm');
     expect(t.ch1.notebook.confirmed).toBe(true);
+  });
+
+  it('exit gate only after confirm: disabled and inert until the last line has been read', () => {
+    const t = setup();
+    const gate = () => t.loc.exitGate;
+    expect(gate().enabled()).toBe(false);
+    gate().onUse();
+    expect(t.ch1.phase).toBe('arrive');
+    toInspection(t);
+    expect(gate().enabled()).toBe(false);
+    gate().onUse();
+    expect(t.ch1.phase).toBe('inspecting');
+    t.confirmInspection();
+    expect(gate().enabled()).toBe(false);
+    gate().onUse();
+    expect(t.ch1.phase).toBe('after_confirm');
+    t.spaceUntil(() => t.ch1.phase === 'leaving');
+    expect(gate().enabled()).toBe(true);
+    gate().onUse();
+    expect(t.ch1.phase).toBe('ended');
+    expect(gate().enabled()).toBe(false);
+    gate().onUse(); // a second use changes nothing
+    expect(t.onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('1-8: confirm → return_letter → the last lines → enable_exit → the gate → the chapter-end summary', async () => {
+    const t = setup();
+    toInspection(t);
+    t.confirmInspection();
+    expect(t.acts().at(-1)!.name).toBe('return_letter');
+    t.spaceUntil(() => t.ch1.phase === 'leaving');
+    expect(t.acts().slice(-2).map((a) => a.name)).toEqual(['return_letter', 'enable_exit']);
+    expect(t.lines().at(-1)!.text).toContain('가 보시게');
+    await t.ch1.openTableau('T3');
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    await t.ch1.leaveTableau();
+    t.loc.exitGate.onUse();
+    expect(t.onEnded).toHaveBeenCalledWith({ slots: ['K01', 'K04', 'K05', 'K08'], opened: ['T3'] });
+    expect(t.events.some((e) => e.type === 'end')).toBe(false);
+    expect(t.world.inputMode).toBe('inspect');
+  });
+
+  it('the chapter-end screen: 1장 끝, the four slots (국역, one line each), the moments opened, 처음부터', () => {
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    const restart = vi.fn();
+    mountEnding(host, { slots: ['K01', 'K04', 'K05', 'K08'], opened: ['T1', 'T2'] }, restart);
+    expect(host.querySelector('.ending-title')!.textContent).toBe('1장 끝');
+    const slots = [...host.querySelectorAll<HTMLElement>('.ending-slot')];
+    expect(slots.map((li) => li.textContent)).toEqual(['K01', 'K04', 'K05', 'K08'].map((id) => markDef(id as MarkId).gugyeok));
+    expect(host.querySelector('.ending-names')!.textContent).toBe('양재 역로 · 과천 서재');
+    const btn = host.querySelector<HTMLButtonElement>('.ending-restart')!;
+    expect(btn.textContent).toBe('처음부터');
+    btn.click();
+    expect(restart).toHaveBeenCalledTimes(1);
+    // None opened; a second mount replaces the first.
+    mountEnding(host, { slots: ['K02', 'K03', 'K06', 'K07'], opened: [] }, restart);
+    expect(host.querySelectorAll('.ending')).toHaveLength(1);
+    expect(host.querySelector('.ending-names')!.textContent).toBe('없음');
+  });
+
+  it('dispose: disposes its dialogue, closes an open inspection, puts the cushion and gate handlers back', () => {
+    const t = setup();
+    const { cushion, exitGate } = t.loc;
+    // What the location had before the chapter took them over (a fresh 사랑채 has the same).
+    const fresh = createSarangchae();
+    toInspection(t);
+    expect(cushion.onUse).not.toBe(fresh.cushion.onUse);
+    t.ch1.dispose();
+    expect(t.inspection.close).toHaveBeenCalledTimes(1);
+    expect(cushion.enabled()).toBe(true);
+    expect(String(cushion.onUse)).toBe(String(fresh.cushion.onUse));
+    expect(String(exitGate.onUse)).toBe(String(fresh.exitGate.onUse));
+    expect(exitGate.enabled()).toBe(false);
+    // The dialogue no longer listens: Space does nothing, the bus has no chapter listener.
+    const n = t.events.length;
+    t.key(' ');
+    t.runtime.advance(); // a stray advance reaches neither the dialogue nor the chapter
+    expect(t.q('.dialogue-box')!.hidden).toBe(true);
+    expect(t.ch1.phase).toBe('inspecting');
+    expect(t.events.length).toBeGreaterThan(n);
+    expect(t.ch1.dialogue).toBeNull();
+  });
+
+  it('ch1.ink has no visible line after enable_exit (nobody could answer it while leaving)', () => {
+    const t = setup();
+    toInspection(t);
+    t.confirmInspection();
+    t.spaceUntil(() => t.ch1.phase === 'leaving');
+    const n = t.lines().length;
+    t.loc.exitGate.onUse();
+    expect(t.lines().slice(n).filter((l) => !l.system)).toEqual([]);
+  });
+
+  it('leaving: a hidden system line after enable_exit skips through instead of sticking', () => {
+    const fixture = compileInkFile('tests/fixtures/leave.ink');
+    expect(fixture.errors).toEqual([]);
+    const t = setup(fixture.json);
+    t.loc.cushion.onUse();
+    t.spaceUntil(() => t.ch1.phase === 'inspecting');
+    t.confirmInspection();
+    t.spaceUntil(() => t.ch1.phase === 'leaving');
+    t.loc.exitGate.onUse();
+    // The system line was skipped by the dialogue (through the port) and chapter_end ran.
+    expect(t.lines().some((l) => l.system && l.text.includes('대문 밖'))).toBe(true);
+    expect(t.acts().at(-1)!.name).toBe('chapter_end');
+    expect(t.ch1.phase).toBe('ended');
+    expect(t.onEnded).toHaveBeenCalledTimes(1);
   });
 });

@@ -85,6 +85,35 @@ describe('World.setLocation', () => {
     world.dispose();
   });
 
+  it('a fatal error stops input (pointer released, no crosshair); a late onFatal still hears it', () => {
+    const world = new World();
+    const { loc } = makeLocation('a', 'present', []);
+    world.setLocation(loc);
+    const unlock = vi.spyOn(world.fp, 'unlock');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const early: Error[] = [];
+    world.onFatal((e) => early.push(e));
+    const lost = new Error('WebGL context lost');
+    (world as unknown as { fatal(e: Error): void }).fatal(lost);
+    expect(early).toEqual([lost]);
+    expect(world.failed).toBe(true);
+    expect(world.inputMode).toBe('inspect');
+    expect(world.fp.inputOn).toBe(false);
+    expect(unlock).toHaveBeenCalled();
+    // Subscribed after the fact (e.g. wired after a failed mount): called at once, once.
+    const late: Error[] = [];
+    world.onFatal((e) => late.push(e));
+    expect(late).toEqual([lost]);
+    (world as unknown as { fatal(e: Error): void }).fatal(new Error('again'));
+    expect(early).toHaveLength(1);
+    expect(late).toHaveLength(1);
+    // Input stays off.
+    world.setInputMode('fp');
+    expect(world.fp.inputOn).toBe(false);
+    err.mockRestore();
+    world.dispose();
+  });
+
   it('floorAt: the spawn stands on the location floor, and the controller follows it', () => {
     const world = new World();
     const { loc } = makeLocation('a', 'present', []);

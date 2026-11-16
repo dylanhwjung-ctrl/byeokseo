@@ -115,6 +115,7 @@ export class World {
   /** Label text the overlay currently shows; undefined = overlay needs a full refresh. */
   private shownLabel: string | null | undefined = undefined;
   private fatalReported = false;
+  private fatalError: Error | null = null;
   private shadowUpdatePending = false;
   private readonly cleanup: (() => void)[] = [];
   /** Locations kept alive under a pushed one (see `pushLocation`), innermost last. */
@@ -283,8 +284,12 @@ export class World {
     this.pass.setHighlight(null);
   }
 
-  /** 'inspect': the controller ignores input (pointer released), no hover, no crosshair. */
+  /**
+   * 'inspect': the controller ignores input (pointer released), no hover, no crosshair. After a
+   * fatal error the World stays in 'inspect' (the pointer must be free for the reload notice).
+   */
   setInputMode(mode: InputMode): void {
+    if (this.fatalReported) mode = 'inspect';
     this.mode = mode;
     this.fp.setInputEnabled(mode === 'fp');
     if (mode === 'inspect') {
@@ -307,8 +312,18 @@ export class World {
     this.clickHandler = fn;
   }
 
+  /** Called once on a fatal error (context loss, a frame error). After one, called at once. */
   onFatal(cb: (e: Error) => void): void {
+    if (this.fatalError) {
+      cb(this.fatalError);
+      return;
+    }
     this.fatalCbs.push(cb);
+  }
+
+  /** Whether a fatal error stopped the World (it stays stopped). */
+  get failed(): boolean {
+    return this.fatalReported;
   }
 
   dispose(): void {
@@ -397,9 +412,22 @@ export class World {
   private fatal(err: Error): void {
     if (this.fatalReported) return;
     this.fatalReported = true;
+    this.fatalError = err;
     this.stopLoop();
     console.error('[world]', err);
-    for (const cb of this.fatalCbs) cb(err);
+    // Free the pointer and hide the crosshair: the player has to reach the reload button.
+    try {
+      this.setInputMode('inspect');
+    } catch (e) {
+      console.error('[world] cannot release input', e);
+    }
+    for (const cb of this.fatalCbs.splice(0)) {
+      try {
+        cb(err);
+      } catch (e) {
+        console.error('[world] fatal handler failed', e);
+      }
+    }
   }
 
   /** Redraws a static shadow map on the next frame. */

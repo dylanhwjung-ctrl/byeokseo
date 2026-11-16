@@ -3,7 +3,8 @@
 //   npx tsx scripts/autoplay-shots.ts <outDir> [stage ...]   (default: every stage)
 //   A stage written `name@query` opens `?<query>` instead (e.g. `low@lab=letter&light=10`) and saves
 //   <outDir>/<name>.png; the page must set document.title to `autoplay:…` when it is ready.
-// Env: URL (default http://localhost:5173/), CHROME (Chrome binary), SIZE (default 1280x720).
+// Env: URL (default http://localhost:5173/), CHROME (Chrome binary), SIZE (default 1280x720),
+// WAIT (seconds a stage may take, default 30; the whole-chapter `full` stage needs about 90).
 //
 // It drives Chrome over the DevTools protocol in real time: `--virtual-time-budget` starves
 // requestAnimationFrame (a handful of frames), so view eases would never run. For each stage it
@@ -19,6 +20,8 @@ const URL_BASE = process.env.URL ?? 'http://localhost:5173/';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const [W, H] = (process.env.SIZE ?? '1280x720').split('x').map(Number) as [number, number];
 const PORT = 9333;
+/** Longest wait for a stage to report ready (seconds). */
+const WAIT_S = Number(process.env.WAIT ?? 30);
 
 const outDir = resolve(process.argv[2] ?? 'shots');
 const stages = process.argv.length > 3 ? process.argv.slice(3) : STAGES;
@@ -77,7 +80,7 @@ async function main(): Promise<void> {
       const query = at < 0 ? `autoplay=${arg}` : arg.slice(at + 1);
       await send('Page.navigate', { url: `${URL_BASE}?${query}` });
       let title = '';
-      for (let i = 0; i < 300 && !title.startsWith('autoplay:'); i++) {
+      for (let i = 0; i < WAIT_S * 10 && !title.startsWith('autoplay:'); i++) {
         await sleep(100);
         title = String((await evaluate('document.title')) ?? '');
       }

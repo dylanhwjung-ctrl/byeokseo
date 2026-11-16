@@ -6,12 +6,9 @@ import { StoryRuntime } from './story/runtime';
 import { mountUI } from './ui/dialogue';
 import { presetFromParams } from './debug/presets';
 import { showBanner } from './ui/banner';
-import { World } from './game/engine/World';
-import { createSarangchae } from './game/locations/sarangchae';
-import { Ch1 } from './game/chapter/ch1';
-import { createLetterInspection } from './game/inspect/LetterInspect';
-import { NotebookView } from './game/notebook/NotebookView';
-import { CardScreen } from './game/tableau/cardScreen';
+import { bootChapter1 } from './game/boot';
+import { showNoWebGL } from './game/failure';
+import { clearSave } from './game/save';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -50,49 +47,32 @@ function hasWebGL2(): boolean {
   }
 }
 
-function showNotice(text: string): void {
-  const el = document.createElement('div');
-  el.className = 'no-webgl';
-  el.textContent = text;
-  app.replaceChildren(el);
-}
-
-/** The game: chapter 1 in the 사랑채, from the yard. */
+/**
+ * The game: chapter 1 in the 사랑채, from the yard, or from the save (localStorage) when there is
+ * one. `?reset=1` clears the save first.
+ */
 async function startChapter1(): Promise<void> {
-  if (!hasWebGL2()) {
-    showNotice('이 시험 장면은 3D(WebGL2)가 필요합니다.');
+  const autoplay = import.meta.env.DEV ? params.get('autoplay') : null;
+  // DEV `?nowebgl=1` shows the notice as a browser without WebGL2 would.
+  if (!hasWebGL2() || (import.meta.env.DEV && params.get('nowebgl') === '1')) {
+    showNoWebGL(app);
+    if (autoplay) document.title = 'autoplay:nowebgl';
     return;
   }
-  const bus = new EventBus<StoryEvent>();
-  const runtime = new StoryRuntime(storyJson, bus);
-  const world = new World();
-  const loc = createSarangchae();
-  const letter = createLetterInspection(world, app);
-  const notebookView = new NotebookView();
-  notebookView.mount(app);
-  const ch1 = new Ch1({
-    world,
-    loc,
-    runtime,
-    bus,
-    inspection: letter,
-    notebookView,
-    tableauScreen: new CardScreen(app),
-    mountDialogue: (story) => mountUI(app, story, bus),
-  });
-  ch1.start();
-  world.onFatal(() => showNotice('3D 화면에 문제가 생겼습니다. 페이지를 다시 불러와 주십시오.'));
+  // DEV autoplay plays from the start, except the stage that checks resuming after a reload.
+  if (autoplay && autoplay !== 'resumed') clearSave();
+  const game = bootChapter1(app, { params });
   try {
-    await world.mount(app.querySelector<HTMLElement>('#stage')!);
+    await game.world.mount(app.querySelector<HTMLElement>('#stage')!);
   } catch (err) {
     console.error('[world] cannot start', err);
-    showNotice('이 시험 장면은 3D(WebGL2)가 필요합니다.');
+    game.ch1.freeze();
+    showNoWebGL(app);
     return;
   }
-  const autoplay = params.get('autoplay');
   if (import.meta.env.DEV && autoplay) {
     const { runAutoplay } = await import('./dev/autoplay');
-    await runAutoplay(autoplay, { app, world, loc, ch1, letter });
+    await runAutoplay(autoplay, { app, world: game.world, loc: game.loc, ch1: game.ch1, letter: game.letter });
   }
 }
 
