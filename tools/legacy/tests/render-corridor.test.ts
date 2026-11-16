@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { corridorScene, createCorridorScene, MAX_SWAY } from '../../src/scenes/corridor';
+import { corridorScene, createCorridorScene, MAX_SWAY } from '../../../src/scenes/corridor';
 
 const IDS = ['corridor_entry', 'corridor_center_two_shot', 'jeong_closeup', 'yun_closeup', 'courtyard_dark'];
 

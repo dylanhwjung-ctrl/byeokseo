@@ -1,5 +1,5 @@
 import type { Block, Scene } from './types.ts';
-import { knotName } from '../../src/story/knotName.ts';
+import { knotName } from '../../../src/story/knotName.ts';
 import { resolveCondition, INK_VARIABLES } from './conditions.ts';
 import { tagsOf, type StagingMap } from './staging.ts';
 

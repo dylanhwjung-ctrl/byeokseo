@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveCondition, UnknownConditionError, INK_VARIABLES } from '../../tools/convert/conditions.ts';
+import { resolveCondition, UnknownConditionError, INK_VARIABLES } from '../convert/conditions.ts';
 
 const w = { file: '04장_현대어.md', line: 123 };
 const r = (s: string, map?: Record<string, string>) => resolveCondition(s, w, map);

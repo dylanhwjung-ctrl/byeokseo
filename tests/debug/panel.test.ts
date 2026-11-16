@@ -52,20 +52,20 @@ describe('debug panel', () => {
     expect(panel.el.hidden).toBe(false);
   });
 
-  it('offers scenes 4-6..4-10 and exactly the two corridor presets', () => {
+  it('offers scenes 1-1..1-8 and exactly the ch1_start preset', () => {
     const { $ } = mount();
     const scenes = [...$<HTMLSelectElement>('select[name=scene]').options].map((o) => o.value);
-    expect(scenes).toEqual(expect.arrayContaining(['4-6', '4-7', '4-8', '4-9', '4-10']));
+    expect(scenes).toEqual(['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8']);
     const presets = [...$<HTMLSelectElement>('select[name=preset]').options].map((o) => o.value);
-    expect(presets).toEqual(['corridor_full', 'corridor_bare']);
+    expect(presets).toEqual(['ch1_start']);
   });
 
   it('jump calls jumpTo(scene, preset) then advance', () => {
     const { runtime, $ } = mount();
-    $<HTMLSelectElement>('select[name=scene]').value = '4-8';
-    $<HTMLSelectElement>('select[name=preset]').value = 'corridor_bare';
+    $<HTMLSelectElement>('select[name=scene]').value = '1-5';
+    $<HTMLSelectElement>('select[name=preset]').value = 'ch1_start';
     $<HTMLButtonElement>('button').click();
-    expect(runtime.jumpTo).toHaveBeenCalledWith('4-8', { ...DEBUG_PRESETS.corridor_bare });
+    expect(runtime.jumpTo).toHaveBeenCalledWith('1-5', { ...DEBUG_PRESETS.ch1_start });
     expect(runtime.advance).toHaveBeenCalledTimes(1);
     expect(runtime.jumpTo.mock.invocationCallOrder[0]).toBeLessThan(runtime.advance.mock.invocationCallOrder[0]);
   });
@@ -74,7 +74,7 @@ describe('debug panel', () => {
     const { runtime, $ } = mount();
     $<HTMLInputElement>('input').value = ' 2-3 ';
     $<HTMLButtonElement>('button').click();
-    expect(runtime.jumpTo).toHaveBeenCalledWith('2-3', { ...DEBUG_PRESETS.corridor_full });
+    expect(runtime.jumpTo).toHaveBeenCalledWith('2-3', { ...DEBUG_PRESETS.ch1_start });
   });
 
   it('shows the error and does not advance when the jump fails', () => {
@@ -99,22 +99,22 @@ describe('debug panel', () => {
 
 describe('presetFromParams (?scene=…&preset=…)', () => {
   it('reads scene and a known preset', () => {
-    expect(presetFromParams(new URLSearchParams('scene=4-6&preset=corridor_full'))).toEqual({
-      scene: '4-6',
-      preset: { ...DEBUG_PRESETS.corridor_full },
+    expect(presetFromParams(new URLSearchParams('scene=1-5&preset=ch1_start'))).toEqual({
+      scene: '1-5',
+      preset: { ...DEBUG_PRESETS.ch1_start },
     });
   });
-  it('defaults to 1-0 with no preset; unknown preset is dropped with a warning', () => {
-    expect(presetFromParams(new URLSearchParams(''))).toEqual({ scene: '1-0', preset: undefined });
+  it('defaults to 1-1 with no preset; unknown preset is dropped with a warning', () => {
+    expect(presetFromParams(new URLSearchParams(''))).toEqual({ scene: '1-1', preset: undefined });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const r = presetFromParams(new URLSearchParams('scene=4-9&preset=nope'));
-    expect(r).toMatchObject({ scene: '4-9', preset: undefined });
+    const r = presetFromParams(new URLSearchParams('scene=1-5&preset=nope'));
+    expect(r).toMatchObject({ scene: '1-5', preset: undefined });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
     // The warning is also returned so the page can show it on screen (not only in the console).
     expect(r.warning).toContain('"nope"');
-    expect(r.warning).toContain('corridor_full');
-    expect(presetFromParams(new URLSearchParams('scene=4-6&preset=corridor_bare')).warning).toBeUndefined();
+    expect(r.warning).toContain('ch1_start');
+    expect(presetFromParams(new URLSearchParams('scene=1-5&preset=ch1_start')).warning).toBeUndefined();
   });
 });
 

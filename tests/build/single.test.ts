@@ -42,9 +42,8 @@ describe('single-file build', () => {
     expect(html.match(/<link[^>]*rel=["']stylesheet/g)).toBeNull();
   });
 
-  it('inlines fonts and images as data URIs', () => {
+  it('inlines fonts as data URIs', () => {
     expect(html).toContain('data:font/woff2');
-    expect(html).toContain('data:image/svg+xml');
   });
 
   it('is under 15MB', () => {
@@ -55,8 +54,8 @@ describe('single-file build', () => {
     for (const name of ['runLightsLab', 'runCorridorLab', 'labScene']) expect(html.includes(name), name).toBe(false);
   });
 
-  it('contains the story and the corridor scene code', () => {
-    expect(html).toContain('s4_9');
-    expect(html).toContain('corridor_night');
+  it('contains the chapter 1 story and no plan-1 corridor code', () => {
+    expect(html).toContain('s1_8');
+    expect(html).not.toContain('corridor_night');
   });
 });

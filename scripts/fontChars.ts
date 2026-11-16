@@ -43,9 +43,9 @@ export function coveredByFontsCss(): Set<number> {
 /**
  * Glyphs the story uses that Noto Serif KR / Sans KR do not contain (verified: no @fontsource
  * unicode-range shard, in any used weight, covers them). They fall back to a system font.
- * U+8291 芑 appears once in the quoted 벽서 hanja text (女主執政于上, 奸臣李芑等弄權於下).
+ * Empty for the hand-written chapter 1 (plan 1's 芑 U+8291 was in the converted 벽서 hanja text; re-add if it returns).
  */
-export const FONT_LACKS_ALLOWLIST = new Set<number>([0x8291]);
+export const FONT_LACKS_ALLOWLIST = new Set<number>([]);
 
 export function missingChars(): number[] {
   const covered = coveredByFontsCss();

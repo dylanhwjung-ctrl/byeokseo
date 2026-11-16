@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseChapter } from '../../tools/convert/parse.ts';
-import { escapeText } from '../../tools/convert/emit.ts';
-import { buildStory, compileInk, staleOutputs, CHAPTER_FILES, DEFAULT_SCRIPT_DIR } from '../../tools/convert/build.ts';
-import { OVERRIDE_SCENES } from '../../tools/convert/overrides.ts';
-import type { Block } from '../../tools/convert/types.ts';
+import { parseChapter } from '../convert/parse.ts';
+import { escapeText } from '../convert/emit.ts';
+import { buildStory, compileInk, staleOutputs, CHAPTER_FILES, DEFAULT_SCRIPT_DIR } from '../convert/build.ts';
+import { OVERRIDE_SCENES } from '../convert/overrides.ts';
+import type { Block } from '../convert/types.ts';
 
 const scriptDir = process.env.BYEOKSEO_SCRIPT_DIR ?? DEFAULT_SCRIPT_DIR;
 const haveSource = existsSync(scriptDir);
@@ -45,11 +45,11 @@ describe.skipIf(!haveSource)('real chapters: corpus', () => {
 
   it('committed outputs are fresh (equal a new in-memory build; run `npm run convert` if this fails)', () => {
     for (const rel of built!.generated) {
-      expect(readFileSync(join('story', rel), 'utf8'), `story/${rel} is stale`).toBe(built!.files.get(rel));
+      expect(readFileSync(join('tools/legacy/story', rel), 'utf8'), `story/${rel} is stale`).toBe(built!.files.get(rel));
     }
     expect(readFileSync('src/story/story.json', 'utf8'), 'src/story/story.json is stale').toBe(compileInk(built!.files).json);
     // The same comparison guards `npm run build:single` (scripts/check-story.ts).
-    expect(staleOutputs(built!, 'story', 'src/story/story.json')).toEqual([]);
+    expect(staleOutputs(built!, 'tools/legacy/story', 'src/story/story.json')).toEqual([]);
   });
 
   it('staleOutputs names every committed output that differs from the build', () => {

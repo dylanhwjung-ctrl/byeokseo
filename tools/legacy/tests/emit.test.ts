@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseChapter } from '../../tools/convert/parse.ts';
-import { emitChapter, emitGlobals, escapeText, EmitError } from '../../tools/convert/emit.ts';
-import { loadStaging } from '../../tools/convert/staging.ts';
-import { prepareChapter, StructurePatchError } from '../../tools/convert/normalize.ts';
-import { knotName } from '../../src/story/knotName.ts';
-import type { Block } from '../../tools/convert/types.ts';
+import { parseChapter } from '../convert/parse.ts';
+import { emitChapter, emitGlobals, escapeText, EmitError } from '../convert/emit.ts';
+import { loadStaging } from '../convert/staging.ts';
+import { prepareChapter, StructurePatchError } from '../convert/normalize.ts';
+import { knotName } from '../../../src/story/knotName.ts';
+import type { Block } from '../convert/types.ts';
 
-const fixture = readFileSync('tests/fixtures/ch4_corridor.md', 'utf8');
+const fixture = readFileSync('tools/legacy/tests/ch4_corridor.md', 'utf8');
 const scenes = () => parseChapter(fixture, 'ch4_corridor.md');
 
 /** source text lines (narration · dialogue · system · clue) in source order */

@@ -8,8 +8,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildStory, compileInk, DEFAULT_SCRIPT_DIR } from './build.ts';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const storyDir = join(root, 'story');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const storyDir = join(root, 'tools/legacy/story');
 const scriptDir = process.env.BYEOKSEO_SCRIPT_DIR ?? DEFAULT_SCRIPT_DIR;
 const out = join(root, 'src/story/story.json');
 

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { Story } from 'inkjs/full';
-import { parseChapter } from '../../tools/convert/parse.ts';
-import { emitChapter, emitGlobals } from '../../tools/convert/emit.ts';
-import { buildStory, compileInk, DEFAULT_SCRIPT_DIR } from '../../tools/convert/build.ts';
-import type { Block } from '../../tools/convert/types.ts';
+import { parseChapter } from '../convert/parse.ts';
+import { emitChapter, emitGlobals } from '../convert/emit.ts';
+import { buildStory, compileInk, DEFAULT_SCRIPT_DIR } from '../convert/build.ts';
+import type { Block } from '../convert/types.ts';
 
 const scriptDir = process.env.BYEOKSEO_SCRIPT_DIR ?? DEFAULT_SCRIPT_DIR;
 
@@ -36,7 +36,7 @@ function expected(blocks: Block[], take: (raw: string) => boolean, out: string[]
 }
 
 describe('fixture plays back verbatim', () => {
-  const md = readFileSync('tests/fixtures/ch4_corridor.md', 'utf8');
+  const md = readFileSync('tools/legacy/tests/ch4_corridor.md', 'utf8');
   const scenes = parseChapter(md, 'ch4_corridor.md');
   const ink = emitChapter(scenes, { file: 'ch4_corridor.md' });
   const files = new Map([

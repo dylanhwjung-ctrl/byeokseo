@@ -259,13 +259,13 @@ describe('dialogue', () => {
 });
 
 describe('with real story', () => {
-  it('scene 4-6 shows 정언각 name plate on his first line', () => {
+  it('scene 1-1 shows 정언각 name plate on his first line', () => {
     const bus = new EventBus<StoryEvent>();
     const runtime = new StoryRuntime(storyJson, bus);
     const root = document.createElement('div');
     document.body.replaceChildren(root);
     mountUI(root, runtime, bus, { typeSpeed: 0, debug: false });
-    runtime.jumpTo('4-6');
+    runtime.jumpTo('1-1');
     runtime.advance();
     let guard = 0;
     while (q(root, '.name-plate').hidden || q(root, '.name-plate').textContent !== '정언각') {

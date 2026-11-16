@@ -17,82 +17,61 @@ function lines(events: StoryEvent[]) {
 }
 
 describe('StoryRuntime', () => {
-  it('emits stage before line', () => {
+  it('emits a system line, then a spoken line', () => {
     const { rt, events } = make();
-    rt.jumpTo('4-6');
-    rt.advance();
-    expect(events[0]).toMatchObject({ type: 'stage', bg: 'corridor_night' });
-    expect(events[1]).toMatchObject({ type: 'line' });
-    expect(events).toHaveLength(2);
-    // the [시스템: …] line follows
+    rt.jumpTo('1-1');
     rt.advance();
     rt.advance();
-    expect(lines(events).some((l) => l.system)).toBe(true);
+    const ls = lines(events);
+    expect(ls[0]).toMatchObject({ system: true, speaker: null });
+    expect(ls[1]).toMatchObject({ speaker: '정언각', system: false });
   });
-
-  it('speaker tag', () => {
-    const { rt, events } = make();
-    rt.jumpTo('4-6');
-    for (let i = 0; i < 12; i++) rt.advance();
-    const jeong = lines(events).find((l) => l.speaker === '정언각');
-    expect(jeong?.text.startsWith('"윤 도사 아닌가.')).toBe(true);
-  });
-
-  function run4_7(preset: Record<string, boolean | string>) {
-    const { rt, events } = make();
-    rt.jumpTo('4-7', preset);
-    for (let i = 0; i < 12; i++) rt.advance();
-    return lines(events).map((l) => l.text);
-  }
 
   it('jump with preset state', () => {
-    expect(run4_7({ K07: false, key: 'X' }).some((t) => t.includes('열여드레에 영감께서 양재역에서'))).toBe(true);
-    const withK07 = run4_7({ K07: true });
-    expect(withK07.some((t) => t.includes('열닷새 아침 영감의 다탁 앞에서'))).toBe(true);
+    const { rt } = make();
+    rt.jumpTo('1-5', { asked_why: true });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((rt as any).story.variablesState.asked_why).toBe(true);
   });
 
   it('rejects unknown variable, wrong type, unknown scene', () => {
     const { rt } = make();
-    expect(() => rt.jumpTo('4-7', { NOPE: true })).toThrow('NOPE');
-    expect(() => rt.jumpTo('4-7', { K07: 'yes' })).toThrow('K07');
+    expect(() => rt.jumpTo('1-5', { NOPE: true })).toThrow('NOPE');
+    expect(() => rt.jumpTo('1-5', { asked_why: 'yes' })).toThrow('asked_why');
     expect(() => rt.jumpTo('9-9')).toThrow();
   });
 
   it('a failed jump (unknown scene, bad preset) leaves the story where it was', () => {
-    // Reference: 4-6 read straight through, five advances.
     const ref = make();
-    ref.rt.jumpTo('4-6', { K07: true });
-    for (let i = 0; i < 5; i++) ref.rt.advance();
+    ref.rt.jumpTo('1-1');
+    for (let i = 0; i < 3; i++) ref.rt.advance();
 
     const { rt, events } = make();
-    rt.jumpTo('4-6', { K07: true });
-    for (let i = 0; i < 3; i++) rt.advance();
-    expect(() => rt.jumpTo('4-l0')).toThrow('Unknown scene: 4-l0');
-    expect(() => rt.jumpTo('4-7', { NOPE: true })).toThrow('NOPE');
-    expect(() => rt.jumpTo('4-7', { K07: 'yes' })).toThrow('K07');
-    expect(() => rt.jumpTo('4-7', { K07: false, NOPE: true })).toThrow('NOPE');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((rt as any).story.variablesState.K07).toBe(true);
+    rt.jumpTo('1-1');
+    rt.advance();
+    expect(() => rt.jumpTo('1-l0')).toThrow('Unknown scene: 1-l0');
+    expect(() => rt.jumpTo('1-5', { NOPE: true })).toThrow('NOPE');
+    expect(() => rt.jumpTo('1-5', { asked_why: 'yes' })).toThrow('asked_why');
     for (let i = 0; i < 2; i++) rt.advance();
-    expect(events.some((e) => e.type === 'end')).toBe(false);
     expect(events).toEqual(ref.events);
   });
 
-  it('clue sets variable', () => {
+  it('choosing the question sets asked_why', () => {
     const { rt, events } = make();
-    rt.jumpTo('1-3');
-    for (let i = 0; i < 8; i++) rt.advance();
-    const clueIdx = events.findIndex((e) => e.type === 'clue');
-    expect(events[clueIdx]).toEqual({ type: 'clue', id: 'K09' });
-    expect(events[clueIdx + 1]).toMatchObject({ type: 'line', text: expect.stringContaining('출처') });
+    rt.jumpTo('1-5');
+    for (let i = 0; i < 3 && !events.some((e) => e.type === 'choices'); i++) rt.advance();
+    const ch = events.find((e) => e.type === 'choices') as Extract<StoryEvent, { type: 'choices' }>;
+    expect(ch.options).toHaveLength(2);
+    rt.choose(0);
+    rt.advance();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((rt as any).story.variablesState.K09).toBe(true);
+    expect((rt as any).story.variablesState.asked_why).toBe(true);
   });
 
   it('save/load roundtrip', () => {
     const a = make();
-    a.rt.jumpTo('4-7', { K07: true });
-    for (let i = 0; i < 4; i++) a.rt.advance();
+    a.rt.jumpTo('1-1');
+    for (let i = 0; i < 2; i++) a.rt.advance();
     const saved = a.rt.save();
     a.events.length = 0;
     a.rt.advance();
@@ -105,11 +84,11 @@ describe('StoryRuntime', () => {
     expect(lines(b.events)).toHaveLength(1);
   });
 
-  it('ends or offers choices', () => {
+  it('runs 1-8 to the end', () => {
     const { rt, events } = make();
-    rt.jumpTo('4-6');
-    for (let i = 0; i < 400 && !events.some((e) => e.type === 'end' || e.type === 'choices'); i++) rt.advance();
-    expect(events.some((e) => e.type === 'end' || e.type === 'choices')).toBe(true);
+    rt.jumpTo('1-8');
+    for (let i = 0; i < 20 && !events.some((e) => e.type === 'end'); i++) rt.advance();
+    expect(events.some((e) => e.type === 'end')).toBe(true);
   });
 
   it('EventBus unsubscribe', () => {

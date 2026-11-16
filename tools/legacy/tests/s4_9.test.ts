@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import storyJson from '../../src/story/story.json';
-import { EventBus } from '../../src/core/eventBus';
-import type { StoryEvent } from '../../src/story/events';
-import { StoryRuntime, type PresetValue } from '../../src/story/runtime';
-import { parseChapter } from '../../tools/convert/parse.ts';
-import { escapeText } from '../../tools/convert/emit.ts';
-import { resolveCondition } from '../../tools/convert/conditions.ts';
-import { DEFAULT_SCRIPT_DIR } from '../../tools/convert/build.ts';
-import type { Block } from '../../tools/convert/types.ts';
+import storyJson from '../../../src/story/story.json';
+import { EventBus } from '../../../src/core/eventBus';
+import type { StoryEvent } from '../../../src/story/events';
+import { StoryRuntime, type PresetValue } from '../../../src/story/runtime';
+import { parseChapter } from '../convert/parse.ts';
+import { escapeText } from '../convert/emit.ts';
+import { resolveCondition } from '../convert/conditions.ts';
+import { DEFAULT_SCRIPT_DIR } from '../convert/build.ts';
+import type { Block } from '../convert/types.ts';
 
 const OVERRIDE = 'story/overrides/s4_9.ink';
 const scriptDir = process.env.BYEOKSEO_SCRIPT_DIR ?? DEFAULT_SCRIPT_DIR;

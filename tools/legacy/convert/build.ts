@@ -7,7 +7,7 @@ import { prepareChapter, type StructurePatch, StructurePatchError } from './norm
 import { emitChapter, emitGlobals, emitMain, effectKey, type ChoiceEffects, EmitError } from './emit.ts';
 import { loadStaging } from './staging.ts';
 import { OVERRIDE_SCENES } from './overrides.ts';
-import { knotName } from '../../src/story/knotName.ts';
+import { knotName } from '../../../src/story/knotName.ts';
 import type { Scene } from './types.ts';
 
 export const DEFAULT_SCRIPT_DIR =

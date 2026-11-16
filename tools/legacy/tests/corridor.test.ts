@@ -1,18 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import storyJson from '../../src/story/story.json';
-import { EventBus } from '../../src/core/eventBus';
-import type { StoryEvent } from '../../src/story/events';
-import { StoryRuntime } from '../../src/story/runtime';
-import { DEBUG_PRESETS, type DebugPresetId } from '../../src/debug/presets';
-import { loadStaging } from '../../tools/convert/staging.ts';
-import { corridorScene } from '../../src/scenes/corridor';
+import storyJson from '../../../src/story/story.json';
+import { EventBus } from '../../../src/core/eventBus';
+import type { StoryEvent } from '../../../src/story/events';
+import { StoryRuntime } from '../../../src/story/runtime';
+import { loadStaging } from '../convert/staging.ts';
+import { corridorScene } from '../../../src/scenes/corridor';
 
 type Line = Extract<StoryEvent, { type: 'line' }>;
 const S4_10_FIRST = '정언각은 윤서하의 왼손에 들린 초사 문건철을';
 const CORRIDOR_SCENES = ['4-6', '4-7', '4-8', '4-9', '4-10'];
 
 /** Play 4-6 → first line of 4-10, always taking the first remaining option. */
+// Plan-1 presets (removed from src/debug/presets.ts in plan 2).
+const DEBUG_PRESETS = {
+  corridor_full: { K07: true, K20: true, key: 'S1', axis1_solved: true, axis2_solved: true, axis3_solved: true, axis4_solved: true, axes_solved: 4 },
+  corridor_bare: { K07: false, K20: false, key: 'X', axis1_solved: false, axis2_solved: false, axis3_solved: false, axis4_solved: false, axes_solved: 0 },
+} as const;
+type DebugPresetId = keyof typeof DEBUG_PRESETS;
+
 function play(preset: DebugPresetId) {
   const bus = new EventBus<StoryEvent>();
   const events: StoryEvent[] = [];
