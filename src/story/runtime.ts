@@ -16,26 +16,39 @@ export class StoryRuntime {
     this.story = new Story(JSON.stringify(storyJson));
   }
 
+  /**
+   * Restarts the story at a scene with optional variable values. Atomic: the scene and every
+   * preset entry are validated first, so a typo (debug panel, `?scene=` URL) throws and leaves
+   * the current story state untouched.
+   */
   jumpTo(sceneId: string, preset?: Record<string, PresetValue>): void {
+    const story = this.story;
     const knot = knotName(sceneId);
-    this.story.ResetState();
-    const vars = this.story.variablesState;
-    for (const [name, value] of Object.entries(preset ?? {})) {
+    if (!story.KnotContainerWithName(knot)) throw new Error(`Unknown scene: ${sceneId}`);
+    const vars = story.variablesState;
+    const entries = Object.entries(preset ?? {});
+    for (const [name, value] of entries) {
       if (!vars.GlobalVariableExistsWithName(name)) {
         throw new Error(`Unknown story variable: ${name}`);
       }
+      // Ink variables keep the type of their declared default.
       const current: unknown = vars[name];
       if (typeof current !== typeof value) {
         throw new Error(
           `Wrong type for story variable ${name}: expected ${typeof current}, got ${typeof value}`,
         );
       }
-      vars[name] = value;
     }
+    // Validation passed. Should the engine still throw, restore the previous state and rethrow.
+    const before = story.state.ToJson();
     try {
-      this.story.ChoosePathString(knot);
-    } catch {
-      throw new Error(`Unknown scene: ${sceneId}`);
+      story.ResetState(); // replaces variablesState: assign on the new one
+      const fresh = story.variablesState;
+      for (const [name, value] of entries) fresh[name] = value;
+      story.ChoosePathString(knot);
+    } catch (err) {
+      story.state.LoadJson(before);
+      throw err;
     }
   }
 

@@ -58,6 +58,26 @@ describe('StoryRuntime', () => {
     expect(() => rt.jumpTo('9-9')).toThrow();
   });
 
+  it('a failed jump (unknown scene, bad preset) leaves the story where it was', () => {
+    // Reference: 4-6 read straight through, five advances.
+    const ref = make();
+    ref.rt.jumpTo('4-6', { K07: true });
+    for (let i = 0; i < 5; i++) ref.rt.advance();
+
+    const { rt, events } = make();
+    rt.jumpTo('4-6', { K07: true });
+    for (let i = 0; i < 3; i++) rt.advance();
+    expect(() => rt.jumpTo('4-l0')).toThrow('Unknown scene: 4-l0');
+    expect(() => rt.jumpTo('4-7', { NOPE: true })).toThrow('NOPE');
+    expect(() => rt.jumpTo('4-7', { K07: 'yes' })).toThrow('K07');
+    expect(() => rt.jumpTo('4-7', { K07: false, NOPE: true })).toThrow('NOPE');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((rt as any).story.variablesState.K07).toBe(true);
+    for (let i = 0; i < 2; i++) rt.advance();
+    expect(events.some((e) => e.type === 'end')).toBe(false);
+    expect(events).toEqual(ref.events);
+  });
+
   it('clue sets variable', () => {
     const { rt, events } = make();
     rt.jumpTo('1-3');
