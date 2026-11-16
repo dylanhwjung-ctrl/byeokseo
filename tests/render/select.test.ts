@@ -95,10 +95,70 @@ describe('renderer host', () => {
   });
 });
 
+describe('renderer host safety net', () => {
+  it('applies state emitted during a pending diorama mount', async () => {
+    const bus = new EventBus<StoryEvent>();
+    const dio = new FakeRenderer();
+    let release!: () => void;
+    dio.mount = () => new Promise<void>((r) => (release = r));
+    const p = createRendererHost(document.createElement('div'), bus, { diorama: () => dio, flat: () => new FakeRenderer() }, { webgl2Available: true });
+    await flush();
+    bus.emit({ type: 'stage', bg: 'corridor_night' });
+    release();
+    const host = await p;
+    await flush();
+    expect(host.active).toBe('diorama');
+    expect(dio.stages).toEqual([{ bg: 'corridor_night' }]);
+  });
+
+  it('falls to flat when diorama mount hangs', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bus = new EventBus<StoryEvent>();
+    const dio = new FakeRenderer();
+    dio.mount = () => new Promise<void>(() => {});
+    const flat = new FakeRenderer();
+    const host = await createRendererHost(document.createElement('div'), bus, { diorama: () => dio, flat: () => flat }, { webgl2Available: true, mountTimeoutMs: 20 });
+    expect(host.active).toBe('flat');
+    expect(dio.disposed).toBe(true);
+    expect(flat.mounted).toBe(true);
+    err.mockRestore();
+  });
+
+  it('fatal while applyStage hangs still falls back with state', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bus = new EventBus<StoryEvent>();
+    const dio = new FakeRenderer();
+    dio.applyStage = () => new Promise<void>(() => {});
+    const flat = new FakeRenderer();
+    const host = await createRendererHost(document.createElement('div'), bus, { diorama: () => dio, flat: () => flat }, { webgl2Available: true });
+    bus.emit({ type: 'stage', bg: 'corridor_night', cam: 'jeong_closeup' });
+    await flush();
+    dio.fatal!(new Error('lost'));
+    await flush();
+    expect(host.active).toBe('flat');
+    expect(flat.stages[flat.stages.length - 1]).toEqual({ bg: 'corridor_night', cam: 'jeong_closeup' });
+    err.mockRestore();
+  });
+
+  it('applyStage error on flat does not dispose it', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bus = new EventBus<StoryEvent>();
+    const flat = new FakeRenderer();
+    flat.applyStage = async () => {
+      throw new Error('boom');
+    };
+    await createRendererHost(document.createElement('div'), bus, { flat: () => flat }, { webgl2Available: false });
+    bus.emit({ type: 'stage', bg: 'x' });
+    await flush();
+    expect(flat.disposed).toBe(false);
+    err.mockRestore();
+  });
+});
+
 describe('FlatRenderer', () => {
   it('applies bg image and cam transform for known ids', async () => {
     const host = document.createElement('div');
-    const r = new FlatRenderer();
+    const r = new FlatRenderer({ transitionMs: 10 });
     await r.mount(host);
     await r.applyStage({ bg: 'corridor_night', cam: 'jeong_closeup', light: 'dusk' });
     const img = host.querySelector<HTMLImageElement>('img.flat-bg')!;
@@ -111,7 +171,7 @@ describe('FlatRenderer', () => {
   it('warns once, never throws, for unknown ids', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const host = document.createElement('div');
-    const r = new FlatRenderer();
+    const r = new FlatRenderer({ transitionMs: 10 });
     await r.mount(host);
     await expect(r.applyStage({ bg: 'nope', cam: 'nope', light: 'nope' })).resolves.toBeUndefined();
     await r.applyStage({ bg: 'nope', cam: 'nope', light: 'nope' });
@@ -121,7 +181,7 @@ describe('FlatRenderer', () => {
 
   it('renders character portraits in slots', async () => {
     const host = document.createElement('div');
-    const r = new FlatRenderer();
+    const r = new FlatRenderer({ transitionMs: 10 });
     await r.mount(host);
     r.setCharacters([{ id: 'jeong', portrait: '/p/jeong.png', slot: 'left' }]);
     expect(host.querySelector('.flat-char.left img')!.getAttribute('src')).toBe('/p/jeong.png');

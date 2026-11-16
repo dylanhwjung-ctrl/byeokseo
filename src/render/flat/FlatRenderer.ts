@@ -1,7 +1,8 @@
 import type { CharacterSlot, Renderer, StageState } from '../types';
 
+const BASE = import.meta.env.BASE_URL;
 const BG_MANIFEST: Record<string, string> = {
-  corridor_night: '/flat/corridor_night.svg',
+  corridor_night: `${BASE}flat/corridor_night.svg`,
 };
 
 /** Colour overlay (CSS background) + filter per light preset. */
@@ -32,6 +33,12 @@ function reducedMotion(): boolean {
 }
 
 export class FlatRenderer implements Renderer {
+  private transitionMs: number;
+
+  constructor(opts: { transitionMs?: number } = {}) {
+    this.transitionMs = opts.transitionMs ?? TRANSITION_MS;
+  }
+
   private root: HTMLDivElement | null = null;
   private img: HTMLImageElement | null = null;
   private tint: HTMLDivElement | null = null;
@@ -78,7 +85,7 @@ export class FlatRenderer implements Renderer {
   async applyStage(e: StageState): Promise<void> {
     const { img, tint } = this;
     if (!img || !tint) return;
-    const dur = reducedMotion() ? 0 : TRANSITION_MS;
+    const dur = reducedMotion() ? 0 : this.transitionMs;
 
     if (e.bg !== undefined) {
       const src = BG_MANIFEST[e.bg];
@@ -108,9 +115,10 @@ export class FlatRenderer implements Renderer {
       const c = CAMS[e.cam];
       if (!c) this.warnOnce('cam', e.cam);
       const transform = c ? `scale(${c.scale}) translate(${c.x}%, ${c.y}%)` : IDENTITY;
+      const changed = img.style.transform !== transform;
       img.style.transition = dur ? `transform ${dur}ms ease-in-out` : 'none';
       img.style.transform = transform;
-      if (dur) await this.waitTransition(img, dur);
+      if (dur && changed) await this.waitTransition(img, dur);
     }
   }
 

@@ -8,13 +8,31 @@ export interface RendererHost {
   dispose(): void;
 }
 
+const DEFAULT_MOUNT_TIMEOUT_MS = 6000;
+
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
 export async function createRendererHost(
   stageEl: HTMLElement,
   bus: EventBus<StoryEvent>,
   factories: { diorama?: () => Renderer; flat: () => Renderer },
-  opts: { forceFlat?: boolean; webgl2Available: boolean },
+  opts: { forceFlat?: boolean; webgl2Available: boolean; mountTimeoutMs?: number },
 ): Promise<RendererHost> {
-  let state: StageState = {};
+  const state: StageState = {};
   let current: Renderer | null = null;
   let disposed = false;
   // Serialise renderer calls so stage events apply in order.
@@ -35,47 +53,66 @@ export async function createRendererHost(
     return queue;
   }
 
+  function applyState(r: Renderer): Promise<void> {
+    return Promise.resolve()
+      .then(() => r.applyStage({ ...state }))
+      .catch((err) => console.error('[render] applyStage failed', err));
+  }
+
   async function mountFlat(): Promise<void> {
-    const flat = factories.flat();
+    if (disposed) return;
+    let flat: Renderer | null = null;
     try {
+      flat = factories.flat();
       await flat.mount(stageEl);
-      flat.onFatal((err) => console.error('[render] flat renderer fatal', err));
-      current = flat;
-      host.active = 'flat';
-      if (Object.keys(state).length > 0) await flat.applyStage({ ...state });
     } catch (err) {
       console.error('[render] flat renderer failed to mount; continuing without a stage', err);
       try {
-        flat.dispose();
+        flat?.dispose();
       } catch {
         /* ignore */
       }
       current = null;
+      return;
     }
+    if (disposed) {
+      flat.dispose();
+      return;
+    }
+    flat.onFatal((err) => console.error('[render] flat renderer fatal', err));
+    current = flat;
+    host.active = 'flat';
+    if (Object.keys(state).length > 0) await applyState(flat);
   }
 
   async function mountDiorama(): Promise<boolean> {
-    const dio = factories.diorama!();
+    let dio: Renderer | null = null;
     try {
-      await dio.mount(stageEl);
+      dio = factories.diorama!();
+      await withTimeout(dio.mount(stageEl), opts.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS, 'diorama mount');
     } catch (err) {
       console.error('[render] diorama failed to mount, falling back to flat', err);
       try {
-        dio.dispose();
+        dio?.dispose();
       } catch {
         /* ignore */
       }
       return false;
     }
-    dio.onFatal((err) => {
+    const d = dio;
+    d.onFatal((err) => {
       console.error('[render] diorama fatal, falling back to flat', err);
-      if (disposed || current !== dio) return;
-      dio.dispose();
+      if (disposed || current !== d) return;
+      d.dispose();
       current = null;
+      // Do not wait behind a possibly hung in-flight task: start a fresh queue.
+      queue = Promise.resolve();
       void enqueue(mountFlat);
     });
-    current = dio;
+    current = d;
     host.active = 'diorama';
+    // Apply anything that arrived while the mount was pending.
+    if (Object.keys(state).length > 0) void enqueue(() => applyState(d));
     return true;
   }
 
@@ -85,7 +122,7 @@ export async function createRendererHost(
     if (e.cam !== undefined) state.cam = e.cam;
     if (e.light !== undefined) state.light = e.light;
     void enqueue(async () => {
-      if (current) await current.applyStage({ ...state });
+      if (current) await applyState(current);
     });
   });
 
