@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import CameraControls from 'camera-controls';
 import type { CharacterSlot, Renderer, StageState } from '../types';
+import { Billboard } from './billboard';
 import { LowResPass } from './lowres';
 import { LIGHT_PRESETS, isLightPresetId, lerpPreset, type LightPreset } from './lightPresets';
-import { defaultViewpoint, findViewpoint, type SceneModule, type Viewpoint } from './viewpoints';
+import {
+  defaultViewpoint,
+  findViewpoint,
+  type SceneModule,
+  type SlotId,
+  type SlotPlacement,
+  type Viewpoint,
+} from './viewpoints';
 
 CameraControls.install({ THREE });
 
@@ -20,6 +28,13 @@ function reducedMotion(): boolean {
     return false;
   }
 }
+
+/** Slot positions for a scene that declares none. */
+const FALLBACK_SLOTS: Record<SlotId, SlotPlacement> = {
+  left: { pos: [-1.2, 0, 0] },
+  center: { pos: [0, 0, 0] },
+  right: { pos: [1.2, 0, 0] },
+};
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
@@ -60,6 +75,7 @@ export class DioramaRenderer implements Renderer {
 
   private current: SceneModule | null = null;
   private stageObjects: THREE.Object3D[] = [];
+  private billboards: Billboard[] = [];
   private bgId: string | undefined;
   private camId: string | undefined;
   private lightId: string | undefined;
@@ -161,8 +177,10 @@ export class DioramaRenderer implements Renderer {
     }
   }
 
-  setCharacters(_chars: CharacterSlot[]): void {
-    // Portrait billboards arrive with the corridor scene (Task 9).
+  /** Replaces the portrait billboards; positions come from the current scene's slots. */
+  setCharacters(chars: CharacterSlot[]): void {
+    if (this.disposed) return;
+    this.placeCharacters(chars);
   }
 
   onFatal(cb: (err: Error) => void): void {
@@ -218,8 +236,9 @@ export class DioramaRenderer implements Renderer {
     if (!host || !this.renderer || !this.pass) return;
     const w = host.clientWidth || innerWidth;
     const h = host.clientHeight || innerHeight;
-    this.renderer.setSize(w, h, false);
+    // The drawing buffer is the internal size; CSS (100 %, pixelated) does the upscale.
     const size = this.pass.setSize(w, h);
+    this.renderer.setSize(size.w, size.h, false);
     this.camera.aspect = size.w / size.h;
     this.camera.updateProjectionMatrix();
   };
@@ -233,6 +252,8 @@ export class DioramaRenderer implements Renderer {
 
     this.controls.update(dt);
     this.current?.update?.(dt);
+    this.camera.updateMatrixWorld();
+    for (const b of this.billboards) b.faceCamera(this.camera);
     if (this.lightAnim) {
       const a = this.lightAnim;
       a.t = Math.min(1, a.t + dt / LIGHT_TRANSITION_S);
@@ -286,9 +307,29 @@ export class DioramaRenderer implements Renderer {
       this.scene.add(floor);
       this.stageObjects = [floor];
     }
+    this.placeCharacters(this.current?.defaultCharacters ?? []);
+  }
+
+  private placeCharacters(chars: CharacterSlot[]): void {
+    this.clearCharacters();
+    const slots = this.current?.slots;
+    for (const c of chars) {
+      const place = slots?.[c.slot] ?? FALLBACK_SLOTS[c.slot];
+      if (!place) continue;
+      const b = new Billboard(c.id, c.portrait, place.pos, place.facing);
+      this.scene.add(b.object);
+      b.faceCamera(this.camera);
+      this.billboards.push(b);
+    }
+  }
+
+  private clearCharacters(): void {
+    for (const b of this.billboards) b.dispose();
+    this.billboards = [];
   }
 
   private clearStage(): void {
+    this.clearCharacters();
     for (const o of this.stageObjects) {
       this.scene.remove(o);
       disposeObject(o);

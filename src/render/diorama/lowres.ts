@@ -41,7 +41,9 @@ void main() {
 }
 `;
 
-// Works in sRGB: the scene target holds linear values, the screen expects sRGB.
+// Works in sRGB. The scene target is stored as sRGB8 (8 bits spent where the eye needs them,
+// so night tones do not band) but the GPU decodes it on sampling, so texture2D still returns
+// linear values: convert once here. The screen expects sRGB.
 const FRAG = /* glsl */ `
 uniform sampler2D tScene;
 uniform vec3 uInk;
@@ -92,6 +94,8 @@ export class LowResPass {
       generateMipmaps: false,
       depthBuffer: true,
     });
+    // SRGB8_ALPHA8 storage: three writes linear, the GPU encodes on write / decodes on read.
+    this.target.texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,

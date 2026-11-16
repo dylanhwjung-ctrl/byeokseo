@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="512" viewBox="0 0 100 200">
+  <!-- Placeholder: 윤서하. 1 unit = 1 cm, image = 2 m tall, feet on the bottom edge.
+       ~162 cm, slimmer, gat + long robe, turned towards screen-right. Replace with the Codex portrait. -->
+  <g stroke="#14100c" stroke-width="0.8" stroke-linejoin="round">
+    <path d="M40 72 Q35 76 33 88 L27 196 Q50 199 73 196 L66 88 Q64 76 59 72 Z" fill="#5c5244"/>
+    <path d="M35 80 Q26 100 29 132 Q35 137 43 132 L44 92 Z" fill="#544a3d"/>
+    <path d="M64 80 Q74 98 73 128 Q66 135 58 130 L56 92 Z" fill="#544a3d"/>
+    <path d="M44 72 L51 90 L57 72" fill="none" stroke="#d8ccb0" stroke-width="1.8"/>
+    <path d="M35 112 Q50 115 65 112" fill="none" stroke="#2a3a52" stroke-width="2"/>
+    <ellipse cx="67" cy="129" rx="3.4" ry="2.6" fill="#b08868"/>
+    <path d="M43 56 Q43 46 51 45 Q59 46 59 56 L61 59 L59 61 Q58 68 51 70 Q45 68 43 61 Z" fill="#b08868"/>
+    <path d="M43 46 L44 33 Q51 30 58 33 L59 46 Z" fill="#141210"/>
+    <ellipse cx="51" cy="46" rx="19" ry="3" fill="#1a1714"/>
+    <path d="M45 49 Q47 62 48 70" fill="none" stroke="#1a1714" stroke-width="0.7"/>
+  </g>
+  <path d="M59 72 Q64 76 66 88 L73 196" fill="none" stroke="#8a8478" stroke-width="1" opacity="0.6"/>
+</svg>

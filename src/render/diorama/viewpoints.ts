@@ -1,6 +1,20 @@
 import type * as THREE from 'three';
+import type { CharacterSlot } from '../types';
 
 export type Vec3 = [number, number, number];
+
+export type SlotId = CharacterSlot['slot'];
+
+/** Where a character slot stands in a scene. */
+export interface SlotPlacement {
+  /** Feet position (world units, metres). */
+  pos: Vec3;
+  /**
+   * World direction the character looks towards. The billboard mirrors itself so the
+   * portrait (drawn facing screen-right) looks that way on screen from any viewpoint.
+   */
+  facing?: Vec3;
+}
 
 export interface Viewpoint {
   pos: Vec3;
@@ -13,6 +27,10 @@ export interface SceneModule {
   build(scene: THREE.Scene): void;
   viewpoints: Record<string, Viewpoint>;
   update?(dt: number): void;
+  /** Characters shown when the scene is entered (until `setCharacters` replaces them). */
+  defaultCharacters?: CharacterSlot[];
+  /** Positions of the left / center / right character slots. */
+  slots?: Partial<Record<SlotId, SlotPlacement>>;
 }
 
 /** Viewpoint used when a scene is entered without a (known) cam id. */
