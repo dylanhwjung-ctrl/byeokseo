@@ -1,5 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export class UnknownConditionError extends Error {
   constructor(raw: string, where: { file: string; line: number }) {
@@ -34,7 +36,7 @@ export const INK_VARIABLES: Record<string, 'bool' | 'string' | 'int'> = {
   ch2_read_K02: 'bool',
 };
 
-const DEFAULT_MAP_PATH = new URL('../../story/conditions.map.yaml', import.meta.url);
+const DEFAULT_MAP_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '../../story/conditions.map.yaml');
 let cachedMap: Record<string, string> | undefined;
 function defaultMap(): Record<string, string> {
   if (!cachedMap) {
