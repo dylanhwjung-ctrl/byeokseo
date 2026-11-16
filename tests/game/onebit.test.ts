@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, OneBitPass, paletteFor } from '../../src/game/engine/OneBitPass';
+import { bayerMatrix, canvasLayout, highlightStroke, integerScale, ONEBIT, OneBitPass, paletteFor, stippleCoverage, stippleInk } from '../../src/game/engine/OneBitPass';
 import { LAYER_NO_OUTLINE_NO_RAY } from '../../src/game/engine/layers';
 
 describe('bayerMatrix', () => {
@@ -51,7 +51,8 @@ describe('ONEBIT layers', () => {
   it('testimony layer has no outline and stipple', () => {
     expect(ONEBIT.layers.testimony.outline).toBe(false);
     expect(ONEBIT.layers.testimony.stipple).toBe(true);
-    expect(ONEBIT.layers.testimony.ditherDensity).toBeLessThan(ONEBIT.layers.evidence.ditherDensity);
+    // Sparser than evidence: even full darkness is only part ink (evidence reaches solid ink).
+    expect(stippleCoverage(1)).toBeLessThan(1);
   });
   it('present and evidence have outlines and ordered dithering', () => {
     for (const l of ['present', 'evidence'] as const) {
@@ -178,5 +179,45 @@ describe('OneBitPass layers', () => {
     expect(n2.auto).toBe(false);
     expect(shadowMap.autoUpdate).toBe(false);
     pass.dispose();
+  });
+});
+
+describe('testimony stipple', () => {
+  it('tone → dot coverage: none on near-white, monotonic, unsaturated up to a defined max', () => {
+    const { floor, max } = ONEBIT.stipple;
+    expect(floor).toBeGreaterThan(0);
+    expect(max).toBeGreaterThan(0.3);
+    expect(max).toBeLessThanOrEqual(0.6);
+    // Near-white (lit paper-toned surfaces, the empty road): not a single stray dot.
+    for (const d of [-0.2, 0, 0.02, 0.05, floor]) expect(stippleCoverage(d)).toBe(0);
+    let prev = 0;
+    for (let i = 0; i <= 100; i++) {
+      const c = stippleCoverage(i / 100);
+      expect(c).toBeGreaterThanOrEqual(prev);
+      expect(c).toBeLessThanOrEqual(max);
+      prev = c;
+    }
+    expect(stippleCoverage(1)).toBeCloseTo(max);
+    expect(stippleCoverage(2)).toBeCloseTo(max);
+    // Mid tones (a robe in shade) carry clearly more dots than the light ones around them.
+    expect(stippleCoverage(0.5)).toBeGreaterThan(2 * stippleCoverage(0.25));
+  });
+
+  it('the dot pattern lays down the coverage it is given, and nothing at 0', () => {
+    const n = 96;
+    for (const c of [0, 0.05, 0.2, 0.35, ONEBIT.stipple.max]) {
+      let ink = 0;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) ink += stippleInk(x, y, c);
+      expect(ink / (n * n), `coverage ${c}`).toBeCloseTo(c, 1);
+      if (c === 0) expect(ink).toBe(0);
+    }
+  });
+
+  it('at low coverage the dots stay single (never two in one 2×2 cell)', () => {
+    for (let cy = 0; cy < 40; cy++) for (let cx = 0; cx < 40; cx++) {
+      let k = 0;
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) k += stippleInk(cx * 2 + dx, cy * 2 + dy, 0.2);
+      expect(k).toBeLessThanOrEqual(1);
+    }
   });
 });

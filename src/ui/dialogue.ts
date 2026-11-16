@@ -29,6 +29,8 @@ export interface MountedUI {
    * walks). The next line or choices from the story show them again.
    */
   setHidden(hidden: boolean): void;
+  /** Whether `setHidden(true)` is in force (a new line shows the box again and clears it). */
+  readonly hidden: boolean;
   /** Removes the document key listener, the box click listener and the bus subscription. */
   dispose(): void;
 }
@@ -225,6 +227,9 @@ export function mountUI(
     },
     get choosing() {
       return !suppressed && mode === 'choices';
+    },
+    get hidden() {
+      return suppressed;
     },
     setHidden(hidden: boolean) {
       suppressed = hidden;

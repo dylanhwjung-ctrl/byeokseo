@@ -18,7 +18,7 @@ export interface LayerStyle {
    * lower values wash everything toward paper (sparser marks).
    */
   ditherDensity: number;
-  /** Scattered dots (screen-space hash, one candidate dot per cell) instead of the Bayer grid. */
+  /** Scattered dots (see `stippleInk`, tone → coverage by `stippleCoverage`) instead of the Bayer grid. */
   stipple: boolean;
 }
 
@@ -36,7 +36,7 @@ export const ONEBIT = {
   layers: {
     present: { outline: true, ditherDensity: 1, stipple: false },
     evidence: { outline: true, ditherDensity: 1, stipple: false },
-    testimony: { outline: false, ditherDensity: 0.9, stipple: true },
+    testimony: { outline: false, ditherDensity: 1, stipple: true },
   } satisfies Record<Layer, LayerStyle>,
   /**
    * Tone curve on sRGB luminance before dithering: remap [black, white] → [0, 1], clamp, then
@@ -50,10 +50,13 @@ export const ONEBIT = {
   outlineFog: [0.45, 0.9],
   /** Outlines over tones darker than this are drawn in paper so they stay visible. */
   outlineInvertBelow: 0.12,
-  /** Stipple cell size in internal pixels: at most one dot per cell (1 = any pixel). */
-  stippleCell: 2,
-  /** Stipple: dot probability = ink amount × gain, so shaded sides fill their cells and forms hold. */
-  stippleGain: 1.8,
+  /**
+   * Testimony stipple, tone → share of pixels inked (`stippleCoverage`): nothing up to darkness
+   * `floor` (near-white stays clean paper: no stray dots), then rising as ^`gamma` to `max` at
+   * full darkness. `max` below 1 keeps the layer visibly sparser than evidence (never solid);
+   * high enough that a shaded robe or a palanquin holds as a dotted silhouette.
+   */
+  stipple: { floor: 0.1, max: 0.5, gamma: 1.15 },
   /**
    * Widest internal image, as width / height (360 × 3 = 1080 px). A wider host gets ink bars
    * at the sides instead of an ever wider texture.
@@ -80,6 +83,44 @@ export function highlightStroke(p: {
     return null;
   }
   return p.insideNear1 ? 1 : null;
+}
+
+/** Testimony stipple: the share of pixels inked for a darkness 0 (paper) … 1 (ink). Mirrors the shader. */
+export function stippleCoverage(darkness: number): number {
+  const { floor, max, gamma } = ONEBIT.stipple;
+  const d = Math.min(1, Math.max(0, darkness));
+  if (d <= floor) return 0;
+  return max * Math.pow((d - floor) / (1 - floor), gamma);
+}
+
+/** The shader's `hash12` (same arithmetic, in doubles). */
+function hash12(x: number, y: number): number {
+  const fr = (v: number) => v - Math.floor(v);
+  let a = fr(x * 0.1031);
+  let b = fr(y * 0.1031);
+  let c = fr(x * 0.1031);
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d;
+  b += d;
+  c += d;
+  return fr((a + b) * c);
+}
+
+/**
+ * Whether the stipple inks pixel (x, y) at `coverage`. Pixels go in 2 × 2 cells; a cell takes
+ * floor(4 · coverage + h) dots (h hashed per cell, so the mean is exactly 4 · coverage), placed
+ * in a hashed order that starts diagonal: up to 25 % coverage a cell holds at most one dot (single
+ * scattered dots), by 50 % two (a loose grain, never a solid fill). Mirrors the shader.
+ */
+export function stippleInk(x: number, y: number, coverage: number): 0 | 1 {
+  const cx = Math.floor(x / 2);
+  const cy = Math.floor(y / 2);
+  const ix = x - cx * 2;
+  const iy = y - cy * 2;
+  const idx = ix === iy ? ix : 2 + iy;
+  const n = Math.floor(4 * coverage + hash12(cx, cy));
+  const r = (idx + Math.floor(hash12(cx + 37, cy + 37) * 4)) % 4;
+  return r < n ? 1 : 0;
 }
 
 /** Palette for a `?palette=` value: 'bw' = pure black / white, anything else = 먹 / 한지. */
@@ -223,10 +264,10 @@ uniform float uEdgeDepth;
 uniform float uEdgeNormal;
 uniform float uDensity;
 uniform float uStipple;
-uniform float uStippleCell;
-uniform float uStippleGain;
+uniform vec3 uStippleCurve; // floor, max, gamma
 uniform float uFogDensity;
 uniform float uFogTarget;
+uniform float uBgFog;
 uniform float uBlack;
 uniform float uWhite;
 uniform vec2 uOutlineFog;
@@ -277,7 +318,7 @@ void main() {
   // Fog (the scene's FogExp2 density, applied here so outlines fade with the tones).
   float fog = 0.0;
   if (uFogDensity > 0.0) {
-    fog = background ? 1.0 : 1.0 - exp(-uFogDensity * uFogDensity * z * z);
+    fog = background ? uBgFog : 1.0 - exp(-uFogDensity * uFogDensity * z * z);
   }
 
   // Tone: perceptual luminance through a small curve, then pushed toward the fog target.
@@ -316,11 +357,15 @@ void main() {
   float inkAmt = (1.0 - l) * uDensity;
   float isInk;
   if (uStipple > 0.5) {
-    // One candidate dot per cell, at a hashed position, lit by a hashed threshold.
-    vec2 cell = floor(px / uStippleCell);
-    vec2 spot = floor(vec2(hash12(cell + 17.0), hash12(cell + 71.0)) * uStippleCell);
-    float isSpot = step(0.5, 1.0 - length(mod(px, uStippleCell) - spot));
-    isInk = isSpot * step(hash12(cell), inkAmt * uStippleGain);
+    // Coverage from the tone (stippleCoverage), then dots in 2 x 2 cells (stippleInk).
+    float d = clamp(inkAmt, 0.0, 1.0);
+    float cov = d <= uStippleCurve.x ? 0.0 : uStippleCurve.y * pow((d - uStippleCurve.x) / (1.0 - uStippleCurve.x), uStippleCurve.z);
+    vec2 cell = floor(px / 2.0);
+    vec2 inCell = px - cell * 2.0;
+    float idx = inCell.x == inCell.y ? inCell.x : 2.0 + inCell.y;
+    float n = floor(4.0 * cov + hash12(cell));
+    float r = mod(idx + floor(hash12(cell + 37.0) * 4.0), 4.0);
+    isInk = step(r + 0.5, n);
   } else {
     isInk = step(threshold, inkAmt);
   }
@@ -370,10 +415,10 @@ type Uniforms = {
   uEdgeNormal: { value: number };
   uDensity: { value: number };
   uStipple: { value: number };
-  uStippleCell: { value: number };
-  uStippleGain: { value: number };
+  uStippleCurve: { value: THREE.Vector3 };
   uFogDensity: { value: number };
   uFogTarget: { value: number };
+  uBgFog: { value: number };
   uBlack: { value: number };
   uWhite: { value: number };
   uOutlineFog: { value: THREE.Vector2 };
@@ -389,7 +434,9 @@ type Uniforms = {
  *    normals; skipped when the layer has no outline and nothing is hovered). Objects on
  *    `LAYER_NO_OUTLINE_NO_RAY` are drawn in step 1 only,
  * 3. a full-screen quad turns colour + depth + normals into ink / paper: outlines, Bayer or
- *    stipple dither, and the scene's `FogExp2` density fading toward the fog target.
+ *    stipple dither, and the scene's `FogExp2` density fading toward the fog target. Where
+ *    nothing was drawn (the background), a plain `Color` background keeps its own tone (set it
+ *    to the fog's tone), otherwise it is the fog target.
  * The renderer's drawing buffer is kept at the internal size; CSS upscales (see `fitCanvas`).
  */
 export class OneBitPass {
@@ -460,10 +507,10 @@ export class OneBitPass {
       uEdgeNormal: { value: ONEBIT.edgeNormal },
       uDensity: { value: 1 },
       uStipple: { value: 0 },
-      uStippleCell: { value: ONEBIT.stippleCell },
-      uStippleGain: { value: ONEBIT.stippleGain },
+      uStippleCurve: { value: new THREE.Vector3(ONEBIT.stipple.floor, ONEBIT.stipple.max, ONEBIT.stipple.gamma) },
       uFogDensity: { value: 0 },
       uFogTarget: { value: 1 },
+      uBgFog: { value: 1 },
       uBlack: { value: ONEBIT.black },
       uWhite: { value: ONEBIT.white },
       uOutlineFog: { value: new THREE.Vector2(...ONEBIT.outlineFog) },
@@ -519,9 +566,17 @@ export class OneBitPass {
     this.highlight = obj;
   }
 
-  /** What distant things dissolve into: paper (day, default) or ink (night). */
-  setFogTarget(t: 'paper' | 'ink'): void {
-    this.uniforms.uFogTarget.value = t === 'paper' ? 1 : 0;
+  /**
+   * What distant things (and the empty background, when the scene has fog) dissolve into:
+   * paper (day, default), ink (night), or a tone 0 (ink) … 1 (paper) for a fog that is itself
+   * dithered (the reconstructed moments).
+   */
+  setFogTarget(t: 'paper' | 'ink' | number): void {
+    this.uniforms.uFogTarget.value = t === 'paper' ? 1 : t === 'ink' ? 0 : Math.min(1, Math.max(0, t));
+  }
+
+  get fogTarget(): number {
+    return this.uniforms.uFogTarget.value;
   }
 
   /** Resizes the internal targets for a view of `viewW × viewH` CSS pixels; returns the layout. */
@@ -550,6 +605,9 @@ export class OneBitPass {
     const fog = scene.fog;
     this.uniforms.uFogDensity.value = fog instanceof THREE.FogExp2 ? fog.density : 0;
     const background = scene.background;
+    // A plain-colour background is drawn as that colour (a fog-toned void shows what is drawn
+    // over it, e.g. see-through fog); none or a texture fades fully into the fog target.
+    this.uniforms.uBgFog.value = (background as THREE.Color | null)?.isColor ? 0 : 1;
     const override = scene.overrideMaterial;
     renderer.getClearColor(this.savedClear);
     const savedAlpha = renderer.getClearAlpha();

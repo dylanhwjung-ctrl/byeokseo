@@ -235,8 +235,15 @@ export function createFigure(spec: FigureSpec): Figure {
     ['L', elbowL, wristL],
     ['R', elbowR, wristR],
   ] as const) {
-    const cuff = new THREE.CylinderGeometry(0.125, 0.085, BODY.forearm - 0.02, 10, 1, true);
-    mesh(`sleeve${side}`, elbow, cuff, mat(robeGrey, { double: true }), [0, -(BODY.forearm - 0.02) / 2 + 0.01, 0], [0, 0, 0], [0.85, 1, 1.1]);
+    const sleeveLen = BODY.forearm - 0.02;
+    const cuff = new THREE.CylinderGeometry(0.125, 0.085, sleeveLen, 10, 1, true);
+    const sleeve = mesh(`sleeve${side}`, elbow, cuff, mat(robeGrey, { double: true }), [0, -sleeveLen / 2 + 0.01, 0], [0, 0, 0], [0.85, 1, 1.1]);
+    if (spec.handsOnly) {
+      // No upper arm hides the elbow end: close it, and darken the inside of the cuff so the
+      // opening reads as a sleeve around the wrist rather than a hollow tube.
+      mesh(`sleeveCap${side}`, sleeve, new THREE.CircleGeometry(0.125, 10), mat(robeGrey, { double: true }), [0, sleeveLen / 2, 0], [-Math.PI / 2, 0, 0]);
+      mesh(`cuffInside${side}`, sleeve, new THREE.CircleGeometry(0.083, 10), mat(GREY.dark, { double: true }), [0, -sleeveLen / 2 + 0.025, 0], [-Math.PI / 2, 0, 0]);
+    }
     const hand = mesh(`hand${side}`, wrist, new THREE.BoxGeometry(0.04, 0.11, 0.085), mat(GREY.skin), [0, -0.065, 0.005]);
     mesh(`thumb${side}`, hand, new THREE.BoxGeometry(0.03, 0.055, 0.03), mat(GREY.skin), [0, 0.01, 0.05], [0.5, 0, 0]);
   }

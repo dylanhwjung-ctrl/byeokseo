@@ -218,3 +218,77 @@ describe('World.setLayer', () => {
     world.dispose();
   });
 });
+
+describe('World.pushLocation / popLocation', () => {
+  it('pushes a moment over the present without disposing it, and pops back to it exactly', () => {
+    const world = new World();
+    const log: string[] = [];
+    const present = makeLocation('present', 'present', log);
+    present.loc.shadows = 'static';
+    present.loc.fogTarget = 1;
+    world.setLocation(present.loc);
+    world.fp.sit({ x: 0.5, y: 0, z: -1 }, 0.3);
+    world.fp.pitch = -0.2;
+    const fog = world.scene.fog;
+    const before = world.fp.snapshot();
+    const group = present.mesh.parent!;
+
+    const moment = makeLocation('moment', 'evidence', log);
+    moment.loc.fogTarget = 0.5;
+    world.pushLocation(moment.loc);
+    expect(world.location).toBe(moment.loc);
+    expect(world.locationDepth).toBe(1);
+    expect(world.layer).toBe('evidence');
+    expect(world.scene.children).not.toContain(group);
+    expect(world.scene.children).toContain(moment.mesh.parent);
+    expect(world.fp.mode).toBe('walk');
+    expect(world.fp.snapshot().pos).toEqual({ x: 1, y: 0, z: 2 });
+    expect(world.fogTarget).toBe(0.5);
+    expect(log).toEqual([]); // nothing of the present was disposed
+
+    world.popLocation();
+    expect(log.sort()).toEqual(['moment:dispose', 'moment:geometry', 'moment:material', 'moment:texture']);
+    expect(world.location).toBe(present.loc);
+    expect(world.locationDepth).toBe(0);
+    expect(world.layer).toBe('present');
+    expect(world.scene.children).toContain(group);
+    expect(world.scene.children).not.toContain(moment.mesh.parent);
+    expect(world.scene.fog).toBe(fog);
+    expect(world.fp.snapshot()).toEqual(before);
+    expect(world.fp.colliders).toBe(present.loc.colliders);
+    expect(world.fogTarget).toBe(1);
+    // The static shadow map is drawn again for the present.
+    const sm = { enabled: false, autoUpdate: true, needsUpdate: false };
+    world.syncShadowMap(sm);
+    expect(sm).toEqual({ enabled: true, autoUpdate: false, needsUpdate: true });
+    // The present's interactables are pickable again.
+    expect((world.interact as unknown as { targets: unknown[] }).targets).toBe(present.loc.interactables);
+    world.dispose();
+    expect(log).toContain('present:geometry');
+  });
+
+  it('pop restores a given snapshot instead; pop without push throws; dispose frees pushed-over locations', () => {
+    const world = new World();
+    const log: string[] = [];
+    const present = makeLocation('present', 'present', log);
+    world.setLocation(present.loc);
+    expect(() => world.popLocation()).toThrow();
+    world.pushLocation(makeLocation('m', 'testimony', log).loc);
+    world.popLocation({ mode: 'seated', pos: { x: 3, y: 0, z: 4 }, yaw: 0, pitch: 0, seatYaw: 0 });
+    expect(world.fp.mode).toBe('seated');
+    expect(world.fp.pos.x).toBe(3);
+    world.pushLocation(makeLocation('m2', 'testimony', log).loc);
+    world.dispose();
+    expect(log).toContain('present:geometry');
+    expect(log).toContain('present:dispose');
+    expect(log).toContain('m2:geometry');
+  });
+
+  it('setLocation while a moment is pushed is refused (the present would be lost)', () => {
+    const world = new World();
+    world.setLocation(makeLocation('a', 'present', []).loc);
+    world.pushLocation(makeLocation('b', 'evidence', []).loc);
+    expect(() => world.setLocation(makeLocation('c', 'present', []).loc)).toThrow();
+    world.dispose();
+  });
+});

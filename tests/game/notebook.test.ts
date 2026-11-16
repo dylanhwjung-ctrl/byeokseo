@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   NOTEBOOK_SLOTS,
   availableTableaux,
@@ -281,5 +282,29 @@ describe('NotebookView (after confirm)', () => {
     t.key('Digit1', document.body);
     document.removeEventListener('keydown', behind);
     expect(behind).not.toHaveBeenCalled();
+  });
+});
+
+describe('notebook styles', () => {
+  it('slot and found texts wrap onto more lines instead of being cut with an ellipsis', () => {
+    const css = readFileSync('src/ui/styles.css', 'utf8');
+    const rule = /\n\.nb-text\s*\{[^}]*\}/.exec(css)![0];
+    expect(rule).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule).not.toMatch(/white-space:\s*nowrap/);
+    expect(rule).toMatch(/overflow-wrap:\s*anywhere|word-break:\s*keep-all/);
+  });
+});
+
+describe('moment card styles', () => {
+  it('the black card covers the whole view above the notebook; the caption sits in a corner', () => {
+    const css = readFileSync('src/ui/styles.css', 'utf8');
+    const cover = /\.tableau-cover\s*\{[^}]*\}/.exec(css)![0];
+    expect(cover).toMatch(/inset:\s*0/);
+    expect(cover).toMatch(/background:\s*var\(--ink\)/);
+    const z = Number(/z-index:\s*(\d+)/.exec(cover)![1]);
+    const nbZ = Number(/\.notebook\s*\{[^}]*z-index:\s*(\d+)/.exec(css)![1]);
+    expect(z).toBeGreaterThan(nbZ);
+    expect(css).toMatch(/\.tableau-cover\[hidden\][^{]*\{[^}]*display:\s*none/);
+    expect(/\.tableau-caption\s*\{[^}]*\}/.exec(css)![0]).toMatch(/position:\s*absolute/);
   });
 });

@@ -6,7 +6,11 @@ import type { World } from '../engine/World';
 import type { Sarangchae } from '../locations/sarangchae';
 import type { MarkId } from '../inspect/marks';
 import type { NotebookView } from '../notebook/NotebookView';
+import { abandonTableau, enterTableau, exitTableau } from '../tableau/tableau';
+import { createTableau } from '../tableau/moments';
+import type { TransitionScreen } from '../tableau/cardScreen';
 import {
+  availableTableaux,
   canConfirm,
   confirm,
   copyToSlot,
@@ -48,8 +52,12 @@ export interface Ch1Deps {
    * the four slots; afterwards a read-only view in the present layer (N or the 수첩 tab).
    */
   notebookView?: NotebookView;
-  /** A "장면 열기" was pressed in the notebook (Task 9 enters the frozen scene; a no-op until then). */
+  /** A reconstructed moment is being opened (after the checks; the chapter enters it itself). */
   onOpenTableau?(id: TableauId): void;
+  /** The black card moments are entered and left through (default: instant, no DOM). */
+  tableauScreen?: TransitionScreen;
+  /** Draw the letter's ink in the moments that show it (false in tests without a 2D canvas). Default true. */
+  drawInk?: boolean;
   /** Mounts the dialogue UI on the given story port (the chapter gates the runtime behind it). */
   mountDialogue(story: StoryPort): MountedUI;
   onPhase?(phase: Ch1Phase): void;
@@ -78,6 +86,8 @@ export class Ch1 {
   private readonly found = new Set<MarkId>();
   private nb: NotebookState = emptyNotebook();
   private nbPrevMode: 'fp' | 'inspect' = 'fp';
+  /** The reconstructed moment open over the present, and what to put back on the way out. */
+  private moment: { id: TableauId; uiWasHidden: boolean; leaving: boolean } | null = null;
   private readonly cleanup: (() => void)[] = [];
 
   constructor(deps: Ch1Deps) {
@@ -102,6 +112,11 @@ export class Ch1 {
   /** The notebook (found traces, the four slots, the lock): Tasks 9 and 10 read it. */
   get notebook(): NotebookState {
     return this.nb;
+  }
+
+  /** The reconstructed moment open over the present (entering, inside or leaving), if any. */
+  get tableauOpen(): TableauId | null {
+    return this.moment?.id ?? null;
   }
 
   /** Whether the notebook is open over the present layer (not during the inspection). */
@@ -145,10 +160,12 @@ export class Ch1 {
   private wireNotebook(): void {
     const view = this.deps.notebookView;
     if (!view) return;
-    view.onCopy((id) => this.setNotebook(copyToSlot(this.nb, id)));
-    view.onRemove((i) => this.setNotebook(removeFromSlot(this.nb, i)));
+    view.onCopy((id) => this.copyTrace(id));
+    view.onRemove((i) => this.clearSlot(i));
     view.onConfirm(() => this.onInspectConfirmed());
-    view.onOpenTableau((id) => this.openTableau(id));
+    view.onOpenTableau((id) => {
+      this.openTableau(id).catch((err) => console.error('[ch1] cannot open the moment', err));
+    });
     view.onToggle(() => this.toggleNotebook());
     view.render(this.nb);
     this.cleanup.push(() => {
@@ -162,15 +179,69 @@ export class Ch1 {
     this.deps.notebookView?.render(s);
   }
 
-  /** A "장면 열기": a no-op stub until the frozen scenes exist (Task 9). */
-  openTableau(id: TableauId): void {
+  /** Copies a found trace into the first empty slot (the notebook's "옮겨 적기"). */
+  copyTrace(id: MarkId): void {
+    this.setNotebook(copyToSlot(this.nb, id));
+  }
+
+  /** Clears a slot (the notebook's "지우기"). */
+  clearSlot(index: number): void {
+    this.setNotebook(removeFromSlot(this.nb, index));
+  }
+
+  /**
+   * A "장면 열기": enters the reconstructed moment over the present (the 사랑채 stays as it is
+   * underneath). Only once the notebook is confirmed, only for a moment its slots open, and only
+   * while the conversation after the inspection (or the walk out) is going on. The notebook closes;
+   * the dialogue and the 수첩 tab hide until the player leaves the moment.
+   */
+  async openTableau(id: TableauId): Promise<void> {
+    const { world } = this.deps;
+    if (this.moment || !this.nb.confirmed || !availableTableaux(this.nb).includes(id)) return;
+    if (this.phase !== 'after_confirm' && this.phase !== 'leaving') return;
+    const location = world.location;
+    if (!location) return;
+    this.closeNotebook();
+    this.deps.notebookView?.setTabEnabled(false);
+    this.moment = { id, uiWasHidden: this.ui?.hidden ?? true, leaving: false };
+    this.ui?.setHidden(true);
     this.deps.onOpenTableau?.(id);
+    const t = createTableau(id, { slots: this.nb.slots, identified: new Set(), drawInk: this.deps.drawInk });
+    try {
+      await enterTableau(world, t, { location, fp: world.fp.snapshot() }, {
+        screen: this.deps.tableauScreen,
+        onLeave: () => void this.leaveTableau(),
+      });
+    } catch (err) {
+      this.restoreAfterMoment();
+      throw err;
+    }
+  }
+
+  /** Leaves the moment (walking into its edge, Esc): back to the present exactly as it was. */
+  async leaveTableau(): Promise<void> {
+    const m = this.moment;
+    if (!m || m.leaving) return;
+    m.leaving = true;
+    try {
+      await exitTableau(this.deps.world);
+    } finally {
+      this.restoreAfterMoment();
+    }
+  }
+
+  private restoreAfterMoment(): void {
+    const m = this.moment;
+    this.moment = null;
+    if (!m) return;
+    this.ui?.setHidden(m.uiWasHidden);
+    this.deps.notebookView?.setTabEnabled(this.nb.confirmed && this.phase !== 'ended');
   }
 
   /** N or the tab: opens the confirmed notebook over the present layer, or closes it. */
   toggleNotebook(): void {
     const view = this.deps.notebookView;
-    if (!view || !this.nb.confirmed || this.phase === 'inspecting' || this.phase === 'ended') return;
+    if (!view || !this.nb.confirmed || this.moment || this.phase === 'inspecting' || this.phase === 'ended') return;
     if (view.isOpen) this.closeNotebook();
     else this.openNotebook();
   }
@@ -259,9 +330,10 @@ export class Ch1 {
 
   /** The inspection was confirmed: close it and let the story go on. */
   onInspectConfirmed(): void {
-    if (this.phase !== 'inspecting') return;
+    // Structural lock: the letter goes back only with all four slots filled.
+    if (this.phase !== 'inspecting' || !canConfirm(this.nb)) return;
     // The original goes back into the chest: the notebook is locked as it stands.
-    if (canConfirm(this.nb)) this.setNotebook(confirm(this.nb));
+    this.setNotebook(confirm(this.nb));
     const view = this.deps.notebookView;
     view?.hide();
     view?.setTabEnabled(this.nb.confirmed);
@@ -278,13 +350,15 @@ export class Ch1 {
   }
 
   dispose(): void {
+    if (this.moment) abandonTableau(this.deps.world);
+    this.moment = null;
     for (const off of this.cleanup.splice(0)) off();
     this.actions.dispose();
   }
 
   /** Player input may advance the story only while a conversation is going on. */
   private get storyOpen(): boolean {
-    return (this.phase === 'seated_dialogue' || this.phase === 'after_confirm') && !this.notebookOpen;
+    return (this.phase === 'seated_dialogue' || this.phase === 'after_confirm') && !this.notebookOpen && !this.moment;
   }
 
   private end(): void {

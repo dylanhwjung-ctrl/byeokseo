@@ -42,6 +42,7 @@ function setup() {
     inspection,
     notebookView: view,
     onOpenTableau,
+    drawInk: false,
     mountDialogue: (story) => (ui = mountUI(root, story, bus, { typeSpeed: 0, debug: false })),
   });
   ch1.start();
@@ -174,17 +175,19 @@ describe('chapter 1 notebook', () => {
     t.spaceUntil(() => t.ch1.phase === 'leaving');
   });
 
-  it('"장면 열기" reaches the chapter hook; the stub changes nothing', () => {
+  it('"장면 열기" opens the moment (one at a time): the notebook closes, the hook hears it', async () => {
     const t = setup();
     t.confirmed();
     t.key('KeyN');
     const opens = t.qa('.nb-open');
     expect(opens).toHaveLength(4); // K01 T1, K04 T2, K05 T2, K08 T3
     opens[0]!.click();
-    opens[3]!.click();
-    expect(t.onOpenTableau.mock.calls.map((c) => c[0])).toEqual(['T1', 'T3']);
+    opens[3]!.click(); // the notebook is already closed; and one moment at a time
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(t.onOpenTableau.mock.calls.map((c) => c[0])).toEqual(['T1']);
+    expect(t.ch1.tableauOpen).toBe('T1');
     expect(t.ch1.phase).toBe('after_confirm');
-    expect(t.view.isOpen).toBe(true);
+    expect(t.view.isOpen).toBe(false);
   });
 
   it('the tab goes away at the chapter end', () => {

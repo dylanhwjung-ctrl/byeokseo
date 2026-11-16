@@ -11,6 +11,7 @@ import { createSarangchae } from './game/locations/sarangchae';
 import { Ch1 } from './game/chapter/ch1';
 import { createLetterInspection } from './game/inspect/LetterInspect';
 import { NotebookView } from './game/notebook/NotebookView';
+import { CardScreen } from './game/tableau/cardScreen';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -76,6 +77,7 @@ async function startChapter1(): Promise<void> {
     bus,
     inspection: letter,
     notebookView,
+    tableauScreen: new CardScreen(app),
     mountDialogue: (story) => mountUI(app, story, bus),
   });
   ch1.start();

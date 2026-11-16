@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OneBitPass, fitCanvas, type CanvasLayout, type Layer, type Palette } from './OneBitPass';
-import { FirstPerson } from './FirstPerson';
+import { FirstPerson, type FirstPersonSnapshot } from './FirstPerson';
 import { Interact, type Interactable } from './Interact';
 import type { Box2, Vec3 } from './colliders';
 
@@ -30,6 +30,11 @@ export interface Location {
   /** Static shadows: true (once) after a shadow caster moved, so the map is redrawn next frame. */
   takeShadowUpdate?(): boolean;
   interactables: Interactable[];
+  /**
+   * The tone distance fog (and the empty background, when the location has a `FogExp2`) turns
+   * into: 0 = ink … 1 = paper (default). Below 1 the fog itself is dithered.
+   */
+  fogTarget?: number;
   update?(dt: number): void;
   /** Extra cleanup; the World already disposes geometry / materials / textures of what `build` added. */
   dispose?(): void;
@@ -39,6 +44,15 @@ export type InputMode = 'fp' | 'inspect';
 export type CameraOverride = (camera: THREE.PerspectiveCamera, dt: number) => void;
 /** A canvas click that used nothing. Return false to leave the pointer free (no pointer lock). */
 export type ClickHandler = () => boolean | void;
+
+/** A location kept alive under a pushed one. */
+interface SavedLocation {
+  loc: Location;
+  added: THREE.Object3D[];
+  fog: THREE.Scene['fog'];
+  background: THREE.Scene['background'];
+  fp: FirstPersonSnapshot;
+}
 
 /** Camera and loop constants. */
 export const WORLD = {
@@ -103,6 +117,8 @@ export class World {
   private fatalReported = false;
   private shadowUpdatePending = false;
   private readonly cleanup: (() => void)[] = [];
+  /** Locations kept alive under a pushed one (see `pushLocation`), innermost last. */
+  private readonly stack: SavedLocation[] = [];
 
   constructor(opts?: { palette?: Palette }) {
     this.pass = new OneBitPass({ palette: opts?.palette });
@@ -123,6 +139,16 @@ export class World {
 
   get location(): Location | null {
     return this.current;
+  }
+
+  /** How many locations are kept under the current one (0 = none pushed). */
+  get locationDepth(): number {
+    return this.stack.length;
+  }
+
+  /** The current fog target tone (see `Location.fogTarget`). */
+  get fogTarget(): number {
+    return this.pass.fogTarget;
   }
 
   get inputMode(): InputMode {
@@ -182,18 +208,77 @@ export class World {
     this.raf = requestAnimationFrame(this.frame);
   }
 
-  /** Replaces the current location: disposes the old one, builds the new one, spawns walking. */
+  /**
+   * Replaces the current location: disposes the old one, builds the new one, spawns walking.
+   * Refused while a location is pushed (the one kept underneath would be lost).
+   */
   setLocation(loc: Location): void {
+    if (this.stack.length > 0) throw new Error('World.setLocation while a location is pushed; pop it first');
     this.disposeLocation();
+    this.enter(loc);
+    this.fp.place(loc.spawn.pos, loc.spawn.yaw);
+  }
+
+  /**
+   * Opens `loc` over the current location without disposing it (a reconstructed moment over
+   * the present): the current location's scene objects are detached as they are, with its fog,
+   * background and the controller's snapshot; `loc` is built and the player spawns in it walking.
+   * `popLocation` puts everything back.
+   */
+  pushLocation(loc: Location): void {
+    const cur = this.current;
+    if (!cur) throw new Error('World.pushLocation without a current location');
+    for (const o of this.added) this.sceneRef.remove(o);
+    this.stack.push({
+      loc: cur,
+      added: this.added,
+      fog: this.sceneRef.fog,
+      background: this.sceneRef.background,
+      fp: this.fp.snapshot(),
+    });
+    this.added = [];
+    this.current = null;
+    this.sceneRef.fog = null;
+    this.sceneRef.background = null;
+    this.interact.setTargets(null, []);
+    this.enter(loc);
+    this.fp.place(loc.spawn.pos, loc.spawn.yaw);
+  }
+
+  /**
+   * Disposes the current (pushed) location and returns to the one underneath exactly as it was:
+   * the same objects, fog, background, layer, colliders, floor and interactables; the controller
+   * restored to its snapshot (or to `fp`, when given); its static shadow map drawn again.
+   */
+  popLocation(fp?: FirstPersonSnapshot): Location {
+    const saved = this.stack.pop();
+    if (!saved) throw new Error('World.popLocation without a pushed location');
+    this.disposeLocation();
+    for (const o of saved.added) this.sceneRef.add(o);
+    this.added = saved.added;
+    this.sceneRef.fog = saved.fog;
+    this.sceneRef.background = saved.background;
+    this.adopt(saved.loc);
+    this.fp.restore(fp ?? saved.fp);
+    return saved.loc;
+  }
+
+  /** Builds `loc` into the scene and makes it current (no spawn). */
+  private enter(loc: Location): void {
     const before = new Set(this.sceneRef.children);
     loc.build(this.sceneRef);
     this.added = this.sceneRef.children.filter((c) => !before.has(c));
+    this.adopt(loc);
+  }
+
+  /** Makes an already built `loc` current: layer, fog target, shadows, colliders, floor, picking. */
+  private adopt(loc: Location): void {
     this.current = loc;
     this.pass.setLayer(loc.layer);
+    this.pass.setFogTarget(loc.fogTarget ?? 1);
     this.shadowUpdatePending = true;
     this.fp.colliders = loc.colliders;
     this.fp.floorAt = loc.floorAt ? (x, z) => loc.floorAt!(x, z) : null;
-    this.fp.place(loc.spawn.pos, loc.spawn.yaw);
     this.interact.setTargets(this.sceneRef, loc.interactables);
     this.pass.setHighlight(null);
   }
@@ -229,6 +314,10 @@ export class World {
   dispose(): void {
     this.stopLoop();
     this.disposeLocation();
+    for (const saved of this.stack.splice(0).reverse()) {
+      for (const o of saved.added) disposeTree(o);
+      saved.loc.dispose?.();
+    }
     this.current = null;
     this.fp.dispose();
     for (const off of this.cleanup.splice(0)) off();

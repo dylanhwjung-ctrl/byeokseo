@@ -54,14 +54,22 @@ function setup() {
     }
   };
   const click = () => (world as unknown as { onClick(): void }).onClick();
-  const confirmInspection = () => confirm!();
+  /** Fills the notebook's four slots (the structural lock) and confirms. */
+  const confirmInspection = () => {
+    for (const id of ['K01', 'K04', 'K05', 'K08'] as MarkId[]) {
+      found!(id);
+      ch1.copyTrace(id);
+    }
+    confirm!();
+  };
+  const confirmBare = () => confirm!();
   const findMark = (id: MarkId) => found!(id);
   cleanups.push(() => {
     ch1.dispose();
     ui?.dispose();
     world.dispose();
   });
-  return { world, loc, runtime, events, root, inspection, phases, ch1, q, key, lines, acts, spaceUntil, click, confirmInspection, findMark };
+  return { world, loc, runtime, events, root, inspection, phases, ch1, q, key, lines, acts, spaceUntil, click, confirmInspection, confirmBare, findMark };
 }
 
 let cleanups: (() => void)[] = [];
@@ -287,6 +295,26 @@ describe('chapter 1 flow', () => {
     expect([...t.ch1.foundMarks]).toEqual(['K03', 'K08']);
     t.confirmInspection();
     expect(t.ch1.letter.visible).toBe(true);
-    expect([...t.ch1.foundMarks]).toEqual(['K03', 'K08']);
+    expect([...t.ch1.foundMarks]).toEqual(['K03', 'K08', 'K01', 'K04', 'K05']);
+  });
+
+  it('confirm is refused unless the notebook can be locked (four slots filled)', () => {
+    const t = setup();
+    toInspection(t);
+    for (const id of ['K01', 'K04'] as MarkId[]) {
+      t.findMark(id);
+      t.ch1.copyTrace(id);
+    }
+    t.confirmBare();
+    expect(t.ch1.phase).toBe('inspecting');
+    expect(t.ch1.notebook.confirmed).toBe(false);
+    expect(t.inspection.close).not.toHaveBeenCalled();
+    for (const id of ['K05', 'K08'] as MarkId[]) {
+      t.findMark(id);
+      t.ch1.copyTrace(id);
+    }
+    t.confirmBare();
+    expect(t.ch1.phase).toBe('after_confirm');
+    expect(t.ch1.notebook.confirmed).toBe(true);
   });
 });

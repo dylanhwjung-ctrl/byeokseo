@@ -131,7 +131,22 @@ describe('createFigure', () => {
     expect(f.root.getObjectByName('handR')).toBeInstanceOf(THREE.Mesh);
     const names: string[] = [];
     f.root.traverse((o) => (o as THREE.Mesh).isMesh && names.push(o.name));
-    expect(names.sort()).toEqual(['handL', 'handR', 'sleeveL', 'sleeveR', 'thumbL', 'thumbR']);
+    expect(names.sort()).toEqual(['cuffInsideL', 'cuffInsideR', 'handL', 'handR', 'sleeveCapL', 'sleeveCapR', 'sleeveL', 'sleeveR', 'thumbL', 'thumbR']);
+    // The sleeve is closed at the elbow (no hollow tube end) and dark inside the cuff.
+    for (const side of ['L', 'R']) {
+      const sleeve = f.root.getObjectByName(`sleeve${side}`) as THREE.Mesh;
+      const cap = f.root.getObjectByName(`sleeveCap${side}`) as THREE.Mesh;
+      const inside = f.root.getObjectByName(`cuffInside${side}`) as THREE.Mesh;
+      const elbow = f.joints[side === 'L' ? 'elbowL' : 'elbowR'];
+      const wrist = f.joints[side === 'L' ? 'wristL' : 'wristR'];
+      f.root.updateMatrixWorld(true);
+      const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+      expect(at(cap).distanceTo(at(elbow))).toBeLessThan(0.03);
+      expect(at(inside).distanceTo(at(wrist))).toBeLessThan(0.07);
+      const grey = (m: THREE.Mesh) => (m.material as THREE.MeshLambertMaterial).color.r;
+      expect(grey(cap)).toBeCloseTo(grey(sleeve));
+      expect(grey(inside)).toBeLessThan(0.2);
+    }
     expect(() => f.setFace('fog')).not.toThrow();
     expect(Object.keys(f.joints)).toHaveLength(14);
   });
