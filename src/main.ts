@@ -10,6 +10,7 @@ import { createRendererHost } from './render/host';
 import { FlatRenderer } from './render/flat/FlatRenderer';
 import { detectWebGL2 } from './render/select';
 import type { Renderer } from './render/types';
+import { presetFromParams } from './debug/presets';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -32,8 +33,16 @@ async function startStory(): Promise<void> {
 
   const forceFlat = params.get('renderer') === 'flat';
   const webgl2Available = detectWebGL2();
-  // Only download three.js when it can actually be used.
-  const diorama = !forceFlat && webgl2Available ? await loadDiorama() : undefined;
+  // Only download three.js when it can actually be used. If its chunk fails to load
+  // (offline, stale deploy), carry on with the flat renderer.
+  let diorama: (() => Renderer) | undefined;
+  if (!forceFlat && webgl2Available) {
+    try {
+      diorama = await loadDiorama();
+    } catch (err) {
+      console.error('[render] diorama chunk failed to load; using the flat renderer', err);
+    }
+  }
   // Host must exist before the first advance() so the first stage event is not missed.
   await createRendererHost(
     document.querySelector<HTMLElement>('#stage')!,
@@ -42,8 +51,22 @@ async function startStory(): Promise<void> {
     { forceFlat, webgl2Available },
   );
 
-  const sceneParam = params.get('scene');
-  runtime.jumpTo(sceneParam ?? '1-0');
+  // `?scene=4-6&preset=corridor_full` opens a scene with a state preset (demo; no panel needed).
+  const start = presetFromParams(params);
+  try {
+    runtime.jumpTo(start.scene, start.preset);
+  } catch (err) {
+    console.error(`[story] cannot start at ${start.scene}; starting from 1-0`, err);
+    runtime.jumpTo('1-0');
+  }
+  if (params.get('debug') === '1') {
+    try {
+      const { mountDebugPanel } = await import('./debug/panel');
+      mountDebugPanel(app, runtime);
+    } catch (err) {
+      console.error('[debug] panel failed to load', err);
+    }
+  }
   runtime.advance();
 }
 

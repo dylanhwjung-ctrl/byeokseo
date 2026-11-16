@@ -3,7 +3,7 @@ import CameraControls from 'camera-controls';
 import type { CharacterSlot, Renderer, StageState } from '../types';
 import { Billboard } from './billboard';
 import { LowResPass } from './lowres';
-import { LIGHT_PRESETS, isLightPresetId, lerpPreset, type LightPreset } from './lightPresets';
+import { LIGHT_PRESETS, isLightPresetId, lerpPreset, voidOf, type LightPreset } from './lightPresets';
 import {
   defaultViewpoint,
   findViewpoint,
@@ -263,8 +263,10 @@ export class DioramaRenderer implements Renderer {
     this.pass.render(this.renderer, this.scene, this.camera);
   };
 
+  /** `p` is the logical preset (kept for transitions); the empty set shows it as a dark void. */
   private applyLight(p: LightPreset): void {
     this.lightNow = p;
+    if (!this.current) p = voidOf(p);
     const d = new THREE.Vector3(...p.sunDir).normalize().multiplyScalar(30);
     this.sun.position.copy(d);
     this.sun.color.set(p.sunColor);
@@ -275,7 +277,7 @@ export class DioramaRenderer implements Renderer {
     this.renderer?.setClearColor(this.fog.color);
   }
 
-  /** Swaps the stage set. `undefined` or an unknown id gives an empty fogged void. */
+  /** Swaps the stage set. `undefined` or an unknown id gives an empty dark void (matches flat's background). */
   private enterScene(id: string | undefined): void {
     this.clearStage();
     this.bgId = id;
@@ -297,16 +299,9 @@ export class DioramaRenderer implements Renderer {
     }
     this.stageObjects = this.scene.children.filter((o) => !before.has(o));
 
-    if (!this.current) {
-      this.clearStage();
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(120, 120),
-        new THREE.MeshLambertMaterial({ color: '#8a7c64' }),
-      );
-      floor.rotation.x = -Math.PI / 2;
-      this.scene.add(floor);
-      this.stageObjects = [floor];
-    }
+    if (!this.current) this.clearStage();
+    // Re-apply the current light so fog / clear colour follow the set (void ↔ preset).
+    this.applyLight(this.lightNow);
     this.placeCharacters(this.current?.defaultCharacters ?? []);
   }
 

@@ -2,6 +2,15 @@
 # 장면 단위 키는 장면 첫 줄에 태그로 붙는다.
 # at: 의 match 는 원문 문장의 일부다. 그 문구를 "포함하는" 첫 줄(원문 순서)에 태그가 붙는다.
 # 찾지 못하면 npm run convert 가 장면 ID와 문구를 알리며 실패한다.
+#
+# 회랑 시퀀스 4-6 ~ 4-10: 모두 bg corridor_night · light night_lantern.
+# 장면마다 bg · light를 다시 적는 것은 디버그 점프(장면 중간 진입)에서도 무대가 서게 하기 위해서다
+# (같은 값이면 렌더러는 아무것도 바꾸지 않는다).
+# 카메라는 말하는 사람을 따른다: corridor_entry(들어섬) · corridor_center_two_shot(마주 섬)
+# · jeong_closeup(정언각의 결정적 대사) · yun_closeup(윤서하의 반격과 동요) · courtyard_dark(홀로 남음).
+# 4-9는 덮어쓰기 장면이라 여기서 연출할 수 없다. 태그는 story/overrides/s4_9.ink 에 직접 쓴다.
+# 조건 갈래 안의 문구는 갈래마다 따로 적는다(K07 있음 / 없음). 문구는 장면 안에서 한 줄에만 맞아야 한다
+# (tests/story/corridor.test.ts 가 확인한다).
 4-6:
   bg: corridor_night
   cam: corridor_entry
@@ -9,8 +18,50 @@
   at:
     - match: "회랑 한가운데, 처마 등롱 바로 아래에서"
       cam: corridor_center_two_shot
+4-7:
+  bg: corridor_night
+  cam: corridor_center_two_shot
+  light: night_lantern
+  at:
+    # K07 있음: 수첩을 꺼내 반격
+    - match: "윤서하는 오른손을 품에 넣어 수첩을"
+      cam: yun_closeup
+    - match: "크게 일렁였다가 제자리를 찾았다"
+      cam: corridor_center_two_shot
+    - match: "잘 보았네."
+      cam: jeong_closeup
+    # K07 없음: 과천 진술로 반격
+    - match: "하지만 제가 과천에 내려가 스승과 제자에게"
+      cam: yun_closeup
+    - match: "한 번 일렁였다가 가라앉았다"
+      cam: corridor_center_two_shot
+    - match: "잘 짚었네. 행간의 시간을"
+      cam: jeong_closeup
 4-8:
+  bg: corridor_night
+  cam: corridor_center_two_shot
+  light: night_lantern
   at:
     - match: "무관하니까 쓰는 걸세"
       cam: jeong_closeup
       sfx: wind_gust
+    - match: "윤서하의 숨이 턱 끝에 걸려"
+      cam: yun_closeup
+    - match: "기둥 그림자가 윤서하의 발밑을"
+      cam: corridor_center_two_shot
+    - match: "양재역 벽에 붙은 글과 과천의 편지가"
+      cam: jeong_closeup
+    - match: "신도겸을 양재역 벽서에서 떼어 놓기 위해"
+      cam: corridor_center_two_shot
+    # K20 있음: 덧붙임
+    - match: "게다가 그 사람이 구월 초열흘에"
+      cam: jeong_closeup
+    - match: "밤바람이 윤서하의 관복 소매 끝을"
+      cam: yun_closeup
+4-10:
+  bg: corridor_night
+  cam: corridor_center_two_shot
+  light: night_lantern
+  at:
+    - match: "회랑에는 윤서하 혼자 남았다."
+      cam: courtyard_dark

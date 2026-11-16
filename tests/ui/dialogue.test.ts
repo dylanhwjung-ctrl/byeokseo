@@ -15,9 +15,10 @@ function fake() {
   document.body.replaceChildren(root);
   return { bus, runtime, root };
 }
+let mounted: { dispose(): void }[] = [];
 function mount(opts: Parameters<typeof mountUI>[3] = { typeSpeed: 0 }) {
   const f = fake();
-  mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, opts);
+  mounted.push(mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, opts));
   return f;
 }
 const line = (text: string, speaker: string | null = null, system = false): StoryEvent => ({
@@ -27,6 +28,8 @@ const key = (k: string) => document.dispatchEvent(new KeyboardEvent('keydown', {
 const q = (root: HTMLElement, sel: string) => root.querySelector<HTMLElement>(sel)!;
 
 beforeEach(() => {
+  for (const m of mounted) m.dispose();
+  mounted = [];
   document.body.replaceChildren();
 });
 
@@ -141,6 +144,85 @@ describe('dialogue', () => {
     key(' ');
     key('1');
     expect(runtime.advance).not.toHaveBeenCalled();
+  });
+
+  describe('key handler guards', () => {
+    const press = (target: EventTarget, init: KeyboardEventInit) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+
+    it('ignores Space/Enter typed into form controls and contenteditable', () => {
+      const { bus, runtime, root } = mount();
+      bus.emit(line('하나'));
+      const input = document.createElement('input');
+      const textarea = document.createElement('textarea');
+      const select = document.createElement('select');
+      const button = document.createElement('button');
+      const editable = document.createElement('div');
+      editable.setAttribute('contenteditable', 'true');
+      root.append(input, textarea, select, button, editable);
+      for (const el of [input, textarea, select, button, editable]) {
+        press(el, { key: ' ' });
+        press(el, { key: 'Enter' });
+      }
+      expect(runtime.advance).not.toHaveBeenCalled();
+      press(document.body, { key: ' ' });
+      expect(runtime.advance).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not preventDefault on keys it ignores', () => {
+      const { bus, root } = mount();
+      bus.emit(line('하나'));
+      const input = document.createElement('input');
+      root.append(input);
+      const ev = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      input.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(false);
+    });
+
+    it('ignores auto-repeat and modified keys', () => {
+      const { bus, runtime } = mount();
+      bus.emit(line('하나'));
+      press(document, { key: ' ', repeat: true });
+      press(document, { key: 'Enter', repeat: true });
+      press(document, { key: 'Enter', ctrlKey: true });
+      press(document, { key: ' ', metaKey: true });
+      press(document, { key: 'Enter', altKey: true });
+      expect(runtime.advance).not.toHaveBeenCalled();
+      press(document, { key: 'Enter', shiftKey: true }); // shift is not a command modifier
+      expect(runtime.advance).toHaveBeenCalledTimes(1);
+    });
+
+    it('number keys in a text field do not pick a choice', () => {
+      const { bus, runtime, root } = mount();
+      bus.emit({ type: 'choices', options: [{ index: 0, text: '가' }] });
+      const input = document.createElement('input');
+      root.append(input);
+      press(input, { key: '1' });
+      press(document, { key: '1', repeat: true });
+      expect(runtime.choose).not.toHaveBeenCalled();
+      press(document, { key: '1' });
+      expect(runtime.choose).toHaveBeenCalledWith(0);
+    });
+  });
+
+  it('dispose removes the key, click and bus listeners', () => {
+    const f = fake();
+    const ui = mountUI(f.root, f.runtime as unknown as StoryRuntime, f.bus, { typeSpeed: 0 });
+    f.bus.emit(line('하나'));
+    ui.dispose();
+    key(' ');
+    q(f.root, '.dialogue-box').click();
+    f.bus.emit(line('둘'));
+    expect(f.runtime.advance).not.toHaveBeenCalled();
+    expect(q(f.root, '.dialogue-text').textContent).toBe('하나');
+  });
+
+  it('a new line after the end (debug jump) hides the end notice', () => {
+    const { bus, root } = mount();
+    bus.emit({ type: 'end' });
+    bus.emit(line('다시'));
+    expect(q(root, '.end-notice').hidden).toBe(true);
+    expect(q(root, '.dialogue-text').textContent).toBe('다시');
   });
 
   it('font scales with viewport (clamp on :root)', () => {

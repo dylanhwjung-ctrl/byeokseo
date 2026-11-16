@@ -80,3 +80,14 @@ export function lerpPreset(a: LightPreset, b: LightPreset, t: number): LightPres
 export function isLightPresetId(id: string): id is LightPresetId {
   return Object.prototype.hasOwnProperty.call(LIGHT_PRESETS, id);
 }
+
+/**
+ * The empty set (no bg yet, or an unknown bg): a dark void that matches the flat renderer's
+ * background, with fog fading to the same near-black.
+ */
+export const VOID_COLOR = '#0b0907';
+
+/** `p` as seen in the empty set: same lights, fog and clear colour forced to the void colour. */
+export function voidOf(p: LightPreset): LightPreset {
+  return { ...p, sunDir: [...p.sunDir], fogColor: VOID_COLOR };
+}

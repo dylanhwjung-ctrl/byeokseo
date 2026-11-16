@@ -14,6 +14,24 @@ export type UIOptions = {
 
 const DEFAULT_CPS = 40;
 
+export interface MountedUI {
+  /** Removes the document key listener, the box click listener and the bus subscription. */
+  dispose(): void;
+}
+
+const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
+
+/** Keys pressed in a form control / button / editable text belong to that element, not to the story. */
+function isOwnedByControl(target: EventTarget | null): boolean {
+  if (!target || typeof (target as Element).tagName !== 'string') return false;
+  const el = target as HTMLElement;
+  if (TYPING_TAGS.has(el.tagName)) return true;
+  if (el.isContentEditable) return true;
+  // jsdom has no isContentEditable: fall back to the attribute on the element or an ancestor
+  const ce = el.closest?.('[contenteditable]');
+  return !!ce && ce.getAttribute('contenteditable') !== 'false';
+}
+
 function prefersReducedMotion(): boolean {
   try {
     return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -27,7 +45,7 @@ export function mountUI(
   runtime: StoryRuntime,
   bus: EventBus<StoryEvent>,
   options: UIOptions = {},
-): void {
+): MountedUI {
   const debug = options.debug ?? new URLSearchParams(location.search).get('debug') === '1';
   const cps = options.typeSpeed ?? (prefersReducedMotion() ? 0 : DEFAULT_CPS);
 
@@ -101,6 +119,7 @@ export function mountUI(
 
   function showLine(speaker: string | null, text: string, system: boolean): void {
     choices.hide();
+    endEl.hidden = true; // a jump (debug) can restart the story after the end
     stopTimer();
     box.hidden = false;
     box.classList.toggle('system', system);
@@ -127,7 +146,7 @@ export function mountUI(
     }, 1000 / cps);
   }
 
-  bus.on((e) => {
+  const off = bus.on((e) => {
     if (e.type === 'line') {
       if (e.system && !debug) {
         runtime.advance(); // invisible line: skip so the player never clicks on nothing
@@ -139,6 +158,7 @@ export function mountUI(
       shown = total;
       paint();
       mode = 'choices';
+      endEl.hidden = true;
       choices.show(e.options);
     } else if (e.type === 'end') {
       stopTimer();
@@ -155,7 +175,9 @@ export function mountUI(
 
   box.addEventListener('click', onAdvanceInput);
 
-  document.addEventListener('keydown', (ev) => {
+  function onKeyDown(ev: KeyboardEvent): void {
+    if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (isOwnedByControl(ev.target)) return;
     if (mode === 'choices') {
       if (/^[1-9]$/.test(ev.key)) {
         ev.preventDefault();
@@ -168,5 +190,16 @@ export function mountUI(
       ev.preventDefault();
       onAdvanceInput();
     }
-  });
+  }
+
+  document.addEventListener('keydown', onKeyDown);
+
+  return {
+    dispose() {
+      document.removeEventListener('keydown', onKeyDown);
+      box.removeEventListener('click', onAdvanceInput);
+      off();
+      stopTimer();
+    },
+  };
 }
