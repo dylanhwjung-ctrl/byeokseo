@@ -1,0 +1,4 @@
+# Exact-match overrides: raw condition text -> Ink expression.
+# Only for phrases whose meaning is stated in their own parenthetical.
+"대체 B (`ch2_shield == held`)": 'ch2_shield == "held"'
+"정공 ① · 정공 ② · 대체 A (`ch2_shield != held`)": 'ch2_shield != "held"'
