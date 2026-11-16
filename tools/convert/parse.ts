@@ -184,6 +184,24 @@ export function parseChapter(markdown: string, file: string): Scene[] {
     }
 
     // ---- system ----
+    if (line.startsWith('[시스템: ') && !line.endsWith(']')) {
+      // multi-line system block: accumulate until a line ends with `]`
+      flushAll();
+      const parts = [line.slice('[시스템: '.length)];
+      let j = i + 1;
+      while (j < lines.length) {
+        const l = lines[j].trimEnd();
+        if (l.endsWith(']')) {
+          parts.push(l.slice(0, -1));
+          break;
+        }
+        parts.push(l);
+        j++;
+      }
+      emit({ kind: 'system', text: parts.join('\n'), line: lineNo });
+      i = j + 1;
+      continue;
+    }
     const sy = SYSTEM_RE.exec(line);
     if (sy) {
       flushAll();
@@ -234,7 +252,14 @@ export function parseChapter(markdown: string, file: string): Scene[] {
       }
       // a bold-led quote block right before a `## [id]` heading is a date/place card
       // that belongs to the START of the next scene
-      if (scene && chunks.length === 1 && /^\*\*[^*]+\*\*$/.test(chunks[0].text[0]) && !pending) {
+      if (
+        scene &&
+        chunks.length === 1 &&
+        /^\*\*[^*]+\*\*$/.test(chunks[0].text[0]) &&
+        !/\(독백\)\*\*$/.test(chunks[0].text[0]) &&
+        !/^[\"“]/.test(chunks[0].text[1] ?? '') &&
+        !pending
+      ) {
         let j = i;
         while (j < lines.length && (lines[j].trim() === '' || lines[j].trimEnd() === '---')) j++;
         if (j < lines.length && SCENE_RE.test(lines[j])) {

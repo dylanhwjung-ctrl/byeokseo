@@ -65,6 +65,16 @@ describe('parseChapter (ch4 corridor fixture)', () => {
     }
   });
 
+  it('4-7 last dialogue stays in its conditional; 4-8 does not start with it', () => {
+    const cs = conds(byId('4-7').blocks);
+    const last = cs[1].body[cs[1].body.length - 1];
+    expect(last).toMatchObject({ kind: 'dialogue', speaker: '정언각' });
+    expect((last as { text: string }).text.startsWith('"그리고 설령')).toBe(true);
+    const first = byId('4-8').blocks[0];
+    expect(first.kind).toBe('narration');
+    expect((first as { text: string }).text.startsWith('정언각은 뒷짐')).toBe(true);
+  });
+
   it('4-8 K20 conditional holds system + dialogue', () => {
     const cs = conds(byId('4-8').blocks);
     expect(cs).toHaveLength(1);
@@ -211,6 +221,55 @@ describe('parseChapter (inline cases)', () => {
     expect((s.blocks[2] as { text: string }).text).toBe('바');
   });
 
+  it('trailing dialogue before --- and a scene heading stays dialogue in its own scene', () => {
+    const md = [
+      '## [1-1] a',
+      '',
+      '### [조건: X]',
+      '',
+      '> **정언각**',
+      '> "마지막 말."',
+      '',
+      '---',
+      '',
+      '> **윤서하 (독백)**',
+      '> 혼잣말.',
+      '',
+      '## [1-2] b',
+      '',
+      '본문.',
+    ].join('\n');
+    const [a, b] = parseChapter(md, 't.md');
+    const c = a.blocks[0] as Extract<Block, { kind: 'conditional' }>;
+    // heading conditionals are not closed by `---`, so the monologue stays inside X
+    expect(c.body).toEqual([
+      { kind: 'dialogue', speaker: '정언각', text: '"마지막 말."', line: 5 },
+      { kind: 'dialogue', speaker: '윤서하 (독백)', text: '혼잣말.', line: 10 },
+    ]);
+    expect(b.blocks.map((x) => x.kind)).toEqual(['narration']);
+  });
+
+  it('multi-line [시스템: …] blocks become one system block', () => {
+    const md = [
+      '## [3-2] s',
+      '',
+      '[시스템: 내부 변수 기록',
+      '- `report.author`: `SDG` (신도겸)',
+      '- `report.evidence`: 목록 (K08 포함 여부 기록)]',
+      '',
+      '다음 문단.',
+    ].join('\n');
+    const [s] = parseChapter(md, 't.md');
+    expect(s.blocks).toEqual([
+      {
+        kind: 'system',
+        text: '내부 변수 기록\n- `report.author`: `SDG` (신도겸)\n- `report.evidence`: 목록 (K08 포함 여부 기록)',
+        line: 3,
+      },
+      { kind: 'narration', text: '다음 문단.', line: 7 },
+    ]);
+  });
+
   it('date/place cards attach to the start of the following scene', () => {
     const md = [
       '## [4-5] 앞',
@@ -308,6 +367,9 @@ describe('whole corpus', () => {
         scenes.flatMap((s) => s.blocks),
         (b) => {
           if (b.kind === 'clue') clues++;
+          if (b.kind === 'conditional' || b.kind === 'choiceBranch') {
+            expect(b.body.length, `${f}:${b.line} empty body`).toBeGreaterThan(0);
+          }
           if (b.kind === 'conditional' && b.standalone === 'block') {
             expect(b.body.length, `${f}:${b.line} (c) condition must wrap one block`).toBe(1);
           }
@@ -327,4 +389,99 @@ describe('whole corpus', () => {
       expect(clues, f).toBe(clueLines);
     });
   });
+});
+
+describe('whole corpus fidelity', () => {
+  interface Atom {
+    text: string;
+    kind: 'speech' | 'other';
+  }
+  function expectedAtoms(md: string): Atom[] {
+    const out: Atom[] = [];
+    let seenScene = false;
+    let inSystem = false;
+    let afterSpeaker = false;
+    for (const raw of md.split(/\r?\n/)) {
+      const l = raw.trimEnd();
+      if (inSystem) {
+        if (l.endsWith(']')) {
+          out.push({ text: l.slice(0, -1), kind: 'other' });
+          inSystem = false;
+        } else out.push({ text: l, kind: 'other' });
+        continue;
+      }
+      if (/^## \[/.test(l)) seenScene = true;
+      if (l.trim() === '' || l === '---' || l.startsWith('#')) continue;
+      if (!seenScene && !l.startsWith('>')) continue; // header 표기/말투 list
+      if (/^\[조건: .*\]$/.test(l)) continue;
+      if (/^> \*\*[^*]+\*\*$/.test(l)) {
+        afterSpeaker = !l.startsWith('> **《'); // speaker / label line
+        continue;
+      }
+      if (l === '>') continue;
+      if (l.startsWith('[시스템: ')) {
+        const body = l.slice('[시스템: '.length);
+        if (l.endsWith(']')) out.push({ text: body.slice(0, -1), kind: 'other' });
+        else {
+          out.push({ text: body, kind: 'other' });
+          inSystem = true;
+        }
+        continue;
+      }
+      if (l.startsWith('▶')) {
+        let t = l.replace(/^▶ /, '');
+        t = t.replace(/\s*`\[조건: .*\]`$/, '');
+        t = t.replace(/^(\*\*)?\[조건: .*?\] /, '$1');
+        t = t.replace(/^\*\*(.*)\*\*$/, '$1');
+        out.push({ text: t, kind: 'other' });
+        continue;
+      }
+      const clue = /^⟦K\d+⟧ ?(.*)$/.exec(l);
+      if (clue) {
+        out.push({ text: clue[1], kind: 'other' });
+        continue;
+      }
+      if (l.startsWith('>')) {
+        const t = l.replace(/^> ?/, '');
+        out.push({ text: t, kind: afterSpeaker && /^["“]/.test(t) ? 'speech' : 'other' });
+        afterSpeaker = false;
+        continue;
+      }
+      out.push({ text: l, kind: 'other' });
+    }
+    return out;
+  }
+  function emittedAtoms(blocks: Block[], out: Atom[] = []): Atom[] {
+    for (const b of blocks) {
+      if (b.kind === 'conditional') emittedAtoms(b.body, out);
+      else if (b.kind === 'choiceBranch') emittedAtoms(b.body, out);
+      else if (b.kind === 'choiceList') b.choices.forEach((c) => out.push({ text: c.text, kind: 'other' }));
+      else {
+        const kind = b.kind === 'dialogue' ? 'speech' : 'other';
+        let ts = b.text.split('\n');
+        // bold label / date card first line corresponds to an excluded `> **…**` line
+        if (b.kind === 'narration' && /^\*\*[^*]+\*\*$/.test(ts[0]) && ts.length > 1) ts = ts.slice(1);
+        else if (b.kind === 'narration' && /^\*\*[^*]+\*\*$/.test(ts[0]) && b.text === ts[0]) ts = [];
+        for (const t of ts) out.push({ text: t, kind });
+      }
+    }
+    return out;
+  }
+
+  it.each(['01장_현대어.md', '02장_현대어.md', '03장_현대어.md', '04장_현대어.md', '05장_결말_현대어.md'])(
+    'every prose line appears once, in order, with speech kept as dialogue: %s',
+    (f) => {
+      const md = readFileSync(`${DIR}/${f}`, 'utf8');
+      const got = emittedAtoms(parseChapter(md, f).flatMap((s) => s.blocks));
+      const want = expectedAtoms(md);
+      // choice-branch headings (### ▶) are headings in the source, so they add no atom
+      expect(got.length).toBe(want.length);
+      for (let k = 0; k < want.length; k++) {
+        const label = `atom ${k}: ${want[k].text.slice(0, 40)}`;
+        expect(got[k].text, label).toBe(want[k].text);
+        // quoted speech must come out as dialogue (continuation/monologue lines may be either)
+        if (want[k].kind === 'speech') expect(got[k].kind, label).toBe('speech');
+      }
+    },
+  );
 });
