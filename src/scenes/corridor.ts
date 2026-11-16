@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SceneModule } from '../render/diorama/viewpoints';
-import yunPortraitUrl from '../assets/portraits/placeholder_yun.svg?url';
-import jeongPortraitUrl from '../assets/portraits/placeholder_jeong.svg?url';
+import { castFor } from './cast';
 
 /**
  * 의금부 회랑 at night (4-6 ~ 4-10): a long wooden corridor running along −Z towards the
@@ -335,10 +334,8 @@ export function createCorridorScene(): SceneModule {
       center: { pos: [0.95, FLOOR_Y, 0], facing: [1, 0, 0] },
       right: { pos: [0.95, FLOOR_Y, -0.75], facing: [0, 0, 1] },
     },
-    defaultCharacters: [
-      { id: 'yun', portrait: yunPortraitUrl, slot: 'left' },
-      { id: 'jeong', portrait: jeongPortraitUrl, slot: 'right' },
-    ],
+    // Who stands here comes from the renderer-agnostic manifest (src/scenes/cast.ts).
+    defaultCharacters: castFor('corridor_night'),
     build(scene) {
       clock = 0;
       const staticMesh = new THREE.Mesh(buildStatic(), new THREE.MeshLambertMaterial({ vertexColors: true }));

@@ -29,6 +29,10 @@ function reducedMotion(): boolean {
   }
 }
 
+function sameCast(a: readonly CharacterSlot[], b: readonly CharacterSlot[]): boolean {
+  return a.length === b.length && a.every((c, i) => c.id === b[i].id && c.portrait === b[i].portrait && c.slot === b[i].slot);
+}
+
 /** Slot positions for a scene that declares none. */
 const FALLBACK_SLOTS: Record<SlotId, SlotPlacement> = {
   left: { pos: [-1.2, 0, 0] },
@@ -76,6 +80,8 @@ export class DioramaRenderer implements Renderer {
   private current: SceneModule | null = null;
   private stageObjects: THREE.Object3D[] = [];
   private billboards: Billboard[] = [];
+  /** The characters the billboards were built from. */
+  private billboardCast: CharacterSlot[] = [];
   private bgId: string | undefined;
   private camId: string | undefined;
   private lightId: string | undefined;
@@ -177,9 +183,14 @@ export class DioramaRenderer implements Renderer {
     }
   }
 
-  /** Replaces the portrait billboards; positions come from the current scene's slots. */
+  /**
+   * Replaces the portrait billboards; positions come from the current scene's slots. The host
+   * sends the scene's cast right after a bg change, which usually equals the scene's
+   * defaultCharacters already placed: skip rebuilding (and reloading textures) then.
+   */
   setCharacters(chars: CharacterSlot[]): void {
     if (this.disposed) return;
+    if (sameCast(chars, this.billboardCast)) return;
     this.placeCharacters(chars);
   }
 
@@ -307,6 +318,7 @@ export class DioramaRenderer implements Renderer {
 
   private placeCharacters(chars: CharacterSlot[]): void {
     this.clearCharacters();
+    this.billboardCast = chars.map((c) => ({ ...c }));
     const slots = this.current?.slots;
     for (const c of chars) {
       const place = slots?.[c.slot] ?? FALLBACK_SLOTS[c.slot];
@@ -321,6 +333,7 @@ export class DioramaRenderer implements Renderer {
   private clearCharacters(): void {
     for (const b of this.billboards) b.dispose();
     this.billboards = [];
+    this.billboardCast = [];
   }
 
   private clearStage(): void {

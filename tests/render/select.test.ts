@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { selectRenderer } from '../../src/render/select';
+import { detectWebGL2, selectRenderer } from '../../src/render/select';
 import { createRendererHost } from '../../src/render/host';
-import { FlatRenderer } from '../../src/render/flat/FlatRenderer';
+import { FLAT_SLOT_X, FlatRenderer, flatScreenX } from '../../src/render/flat/FlatRenderer';
 import type { Renderer, StageState, CharacterSlot } from '../../src/render/types';
 import { EventBus } from '../../src/core/eventBus';
 import type { StoryEvent } from '../../src/story/events';
+import { castFor } from '../../src/scenes/cast';
 
 class FakeRenderer implements Renderer {
   stages: StageState[] = [];
@@ -20,7 +21,10 @@ class FakeRenderer implements Renderer {
   async applyStage(e: StageState) {
     this.stages.push(e);
   }
-  setCharacters(_c: CharacterSlot[]) {}
+  casts: CharacterSlot[][] = [];
+  setCharacters(c: CharacterSlot[]) {
+    this.casts.push(c);
+  }
   dispose() {
     this.disposed = true;
   }
@@ -42,6 +46,28 @@ describe('selectRenderer', () => {
   });
   it('selects diorama when everything is available', () => {
     expect(selectRenderer({ webgl2Available: true, hasDiorama: true })).toBe('diorama');
+  });
+});
+
+describe('detectWebGL2', () => {
+  it('probes with failIfMajorPerformanceCaveat so software WebGL selects flat', () => {
+    const lose = vi.fn();
+    const spy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(((id: string, attrs?: WebGLContextAttributes) =>
+        id === 'webgl2' && attrs?.failIfMajorPerformanceCaveat
+          ? ({ getExtension: () => ({ loseContext: lose }) } as unknown as WebGL2RenderingContext)
+          : null) as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    try {
+      expect(detectWebGL2()).toBe(true);
+      expect(spy).toHaveBeenCalledWith('webgl2', expect.objectContaining({ failIfMajorPerformanceCaveat: true }));
+      expect(lose).toHaveBeenCalled();
+      // A software rasteriser refuses the caveat flag: getContext returns null → flat.
+      spy.mockReturnValue(null);
+      expect(detectWebGL2()).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
@@ -91,6 +117,69 @@ describe('renderer host', () => {
     await createRendererHost(document.createElement('div'), bus, { flat: () => flat }, { webgl2Available: false });
     expect(() => bus.emit({ type: 'stage', bg: 'x' })).not.toThrow();
     expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
+
+describe('renderer host: cast from the scene manifest', () => {
+  const corridorCast = castFor('corridor_night');
+  const ids = (c: CharacterSlot[] | undefined) => (c ?? []).map((x) => `${x.id}:${x.slot}`).sort();
+
+  it('manifest: the corridor has 정언각 (right) and 윤서하 (left) with portraits', () => {
+    expect(ids(corridorCast)).toEqual(['jeong:right', 'yun:left']);
+    for (const c of corridorCast) expect(c.portrait).toMatch(/^data:image\/svg\+xml|\.svg$/);
+    expect(castFor('nope')).toEqual([]);
+    expect(castFor(undefined)).toEqual([]);
+  });
+
+  it('flat renderer (?renderer=flat) gets the cast when bg arrives', async () => {
+    const bus = new EventBus<StoryEvent>();
+    const flat = new FakeRenderer();
+    await createRendererHost(document.createElement('div'), bus, { flat: () => flat, diorama: () => new FakeRenderer() }, { forceFlat: true, webgl2Available: true });
+    bus.emit({ type: 'stage', bg: 'corridor_night', cam: 'corridor_entry' });
+    await flush();
+    expect(flat.casts.at(-1)).toEqual(corridorCast);
+    // cam-only events do not re-place the characters
+    bus.emit({ type: 'stage', cam: 'jeong_closeup' });
+    await flush();
+    expect(flat.casts).toHaveLength(1);
+    // an unknown bg clears them
+    bus.emit({ type: 'stage', bg: 'somewhere_else' });
+    await flush();
+    expect(flat.casts.at(-1)).toEqual([]);
+  });
+
+  it('fallback: flat gets the same cast the diorama had', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bus = new EventBus<StoryEvent>();
+    const dio = new FakeRenderer();
+    const flat = new FakeRenderer();
+    await createRendererHost(document.createElement('div'), bus, { diorama: () => dio, flat: () => flat }, { webgl2Available: true });
+    bus.emit({ type: 'stage', bg: 'corridor_night', cam: 'jeong_closeup' });
+    await flush();
+    expect(dio.casts.at(-1)).toEqual(corridorCast);
+    dio.fatal!(new Error('context lost'));
+    await flush();
+    expect(flat.mounted).toBe(true);
+    expect(flat.casts).toEqual([dio.casts.at(-1)]);
+    expect(flat.stages.at(-1)).toEqual({ bg: 'corridor_night', cam: 'jeong_closeup' });
+    err.mockRestore();
+  });
+
+  it('diorama mount timeout: flat mounted later still gets the cast', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bus = new EventBus<StoryEvent>();
+    const dio = new FakeRenderer();
+    let reject!: (e: Error) => void;
+    dio.mount = () => new Promise<void>((_, rj) => (reject = rj));
+    const flat = new FakeRenderer();
+    const p = createRendererHost(document.createElement('div'), bus, { diorama: () => dio, flat: () => flat }, { webgl2Available: true });
+    await flush();
+    bus.emit({ type: 'stage', bg: 'corridor_night' });
+    reject(new Error('no gl'));
+    await p;
+    await flush();
+    expect(flat.casts.at(-1)).toEqual(corridorCast);
     err.mockRestore();
   });
 });
@@ -190,9 +279,45 @@ describe('FlatRenderer', () => {
     await r.applyStage({ bg: 'corridor_night', cam: 'jeong_closeup', light: 'dusk' });
     const img = host.querySelector<HTMLImageElement>('img.flat-bg')!;
     expect(img.getAttribute('src')!.startsWith('data:image/svg+xml')).toBe(true);
-    expect(img.style.transform).toContain('scale(');
-    expect(img.style.transform).not.toBe('scale(1) translate(0%, 0%)');
+    // The camera moves the whole set (background + characters), not just the background.
+    const world = host.querySelector<HTMLElement>('.flat-world')!;
+    expect(world.contains(img)).toBe(true);
+    expect(world.style.transform).toContain('scale(');
+    expect(world.style.transform).not.toBe('scale(1) translate(0%, 0%)');
+    expect(world.style.filter).not.toBe('');
     expect(host.querySelector<HTMLElement>('.flat-tint')!.style.background).not.toBe('');
+  });
+
+  it('characters stand in the camera-moved set, bottom-aligned, sized by viewport height, facing each other', async () => {
+    const host = document.createElement('div');
+    const r = new FlatRenderer({ transitionMs: 10 });
+    await r.mount(host);
+    r.setCharacters(castFor('corridor_night'));
+    const world = host.querySelector<HTMLElement>('.flat-world')!;
+    const jeong = host.querySelector<HTMLElement>('.flat-char[data-id="jeong"]')!;
+    const yun = host.querySelector<HTMLElement>('.flat-char[data-id="yun"]')!;
+    expect(world.contains(jeong) && world.contains(yun)).toBe(true);
+    for (const el of [jeong, yun]) {
+      expect(el.style.bottom).toBe('0px');
+      expect(el.style.height).toMatch(/vh/);
+    }
+    // Portraits are drawn facing screen-right: the right-slot character is mirrored to face left.
+    expect(jeong.querySelector('img')!.style.transform).toBe('scaleX(-1)');
+    expect(yun.querySelector('img')!.style.transform).toBe('');
+  });
+
+  it('close-up cams frame the right portrait', () => {
+    const at = (cam: string, slot: 'left' | 'right') => flatScreenX(cam, FLAT_SLOT_X[slot]);
+    // jeong (right slot) near the middle of the screen, yun (left slot) out of frame; and vice versa.
+    expect(at('jeong_closeup', 'right')).toBeGreaterThan(0.3);
+    expect(at('jeong_closeup', 'right')).toBeLessThan(0.7);
+    expect(at('jeong_closeup', 'left')).toBeLessThan(0);
+    expect(at('yun_closeup', 'left')).toBeGreaterThan(0.3);
+    expect(at('yun_closeup', 'left')).toBeLessThan(0.7);
+    expect(at('yun_closeup', 'right')).toBeGreaterThan(1);
+    // The two-shot keeps both slot centres on screen.
+    expect(at('corridor_center_two_shot', 'left')).toBeGreaterThan(0.1);
+    expect(at('corridor_center_two_shot', 'right')).toBeLessThan(0.9);
   });
 
   it('warns once, never throws, for unknown ids', async () => {

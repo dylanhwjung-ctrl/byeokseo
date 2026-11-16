@@ -12,7 +12,9 @@ export function selectRenderer(opts: {
 export function detectWebGL2(): boolean {
   try {
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2');
+    // Software rasterisers (SwiftShader, llvmpipe) refuse this flag: such machines get the flat renderer
+    // instead of a diorama that would crawl in front of the class.
+    const gl = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
     if (!gl) return false;
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return true;

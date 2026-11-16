@@ -1,7 +1,8 @@
 import type { EventBus } from '../core/eventBus';
 import type { StoryEvent } from '../story/events';
 import { selectRenderer, type RendererKind } from './select';
-import type { Renderer, StageState } from './types';
+import type { CharacterSlot, Renderer, StageState } from './types';
+import { castFor } from '../scenes/cast';
 
 export interface RendererHost {
   active: RendererKind;
@@ -39,6 +40,10 @@ export async function createRendererHost(
   },
 ): Promise<RendererHost> {
   const state: StageState = {};
+  /** Characters for state.bg (scene manifest); replaced only when bg changes. */
+  let cast: CharacterSlot[] = [];
+  /** The cast array each renderer last received, so cam/light events do not re-place portraits. */
+  const shownCast = new WeakMap<Renderer, CharacterSlot[]>();
   let current: Renderer | null = null;
   let disposed = false;
   // Serialise renderer calls so stage events apply in order.
@@ -59,9 +64,29 @@ export async function createRendererHost(
     return queue;
   }
 
+  /**
+   * Applies the accumulated stage state, then (once per renderer and cast) the characters. The cast
+   * is set right after applyStage has switched the background, without waiting for the camera move.
+   */
   function applyState(r: Renderer): Promise<void> {
     return Promise.resolve()
-      .then(() => r.applyStage({ ...state }))
+      .then(() => {
+        let staged: Promise<void>;
+        try {
+          staged = Promise.resolve(r.applyStage({ ...state }));
+        } catch (err) {
+          staged = Promise.reject(err);
+        }
+        if (shownCast.get(r) !== cast) {
+          shownCast.set(r, cast);
+          try {
+            r.setCharacters(cast.map((c) => ({ ...c })));
+          } catch (err) {
+            console.error('[render] setCharacters failed', err);
+          }
+        }
+        return staged;
+      })
       .catch((err) => console.error('[render] applyStage failed', err));
   }
 
@@ -130,6 +155,7 @@ export async function createRendererHost(
 
   const off = bus.on((e) => {
     if (e.type !== 'stage') return;
+    if (e.bg !== undefined && e.bg !== state.bg) cast = castFor(e.bg);
     if (e.bg !== undefined) state.bg = e.bg;
     if (e.cam !== undefined) state.cam = e.cam;
     if (e.light !== undefined) state.light = e.light;
