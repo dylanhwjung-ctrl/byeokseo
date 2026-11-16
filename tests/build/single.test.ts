@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storyFingerprint } from '../../src/story/storyId';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
@@ -47,15 +48,39 @@ describe('single-file build', () => {
   });
 
   it('is under 15MB', () => {
+    console.log(`single html size: ${statSync(OUT).size} bytes`);
     expect(statSync(OUT).size).toBeLessThan(15 * 1024 * 1024);
   });
 
   it('is a production build: dev-only lab code is stripped', () => {
-    for (const name of ['runLightsLab', 'runCorridorLab', 'labScene']) expect(html.includes(name), name).toBe(false);
+    for (const name of ['corridorScene', 'runCorridorLab', 'runLightsLab', 'labScene', 'labOneBit', 'labWalk', 'labFigures', 'labSarangchae', 'autoplay'])
+      expect(html.includes(name), name).toBe(false);
   });
 
   it('contains the chapter 1 story and no plan-1 corridor code', () => {
     expect(html).toContain('s1_8');
     expect(html).not.toContain('corridor_night');
+  });
+
+  it('bundles the story whose fingerprint is the dev STORY_ID (dev and single builds agree)', () => {
+    const want = storyFingerprint(JSON.parse(readFileSync(join(ROOT, 'src/story/story.json'), 'utf8')));
+    // The bundle holds story.json as a JS object literal (`{inkVersion:21,root:...}`); STORY_ID is computed
+    // from it at load by the same storyFingerprint code, so evaluating that literal gives the bundled id.
+    const start = html.indexOf('{inkVersion:');
+    expect(start).toBeGreaterThan(0);
+    let depth = 0;
+    let end = -1;
+    for (let i = start, q = ''; i < html.length; i++) {
+      const c = html[i]!;
+      if (q) {
+        if (c === '\\') i++;
+        else if (c === q) q = '';
+      } else if (c === '`' || c === '"' || c === "'") q = c;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) { end = i + 1; break; }
+    }
+    expect(end).toBeGreaterThan(start);
+    const bundled = new Function(`return (${html.slice(start, end)});`)() as object;
+    expect(storyFingerprint(bundled)).toBe(want);
   });
 });
