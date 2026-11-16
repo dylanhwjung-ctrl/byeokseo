@@ -111,6 +111,33 @@ describe('renderer host safety net', () => {
     expect(dio.stages).toEqual([{ bg: 'corridor_night' }]);
   });
 
+  it('disposes a diorama whose mount resolves after the host was disposed', async () => {
+    const bus = new EventBus<StoryEvent>();
+    const dio = new FakeRenderer();
+    let release!: () => void;
+    dio.mount = () => new Promise<void>((r) => (release = r));
+    const flat = new FakeRenderer();
+    const ac = new AbortController();
+    const p = createRendererHost(
+      document.createElement('div'),
+      bus,
+      { diorama: () => dio, flat: () => flat },
+      { webgl2Available: true, signal: ac.signal },
+    );
+    await flush();
+    ac.abort();
+    release();
+    const host = await p;
+    await flush();
+    expect(dio.disposed).toBe(true);
+    expect(dio.fatal).toBeNull();
+    expect(flat.mounted).toBe(false);
+    expect(host.active).toBe('flat');
+    bus.emit({ type: 'stage', bg: 'corridor_night' });
+    await flush();
+    expect(dio.stages).toEqual([]);
+  });
+
   it('falls to flat when diorama mount hangs', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const bus = new EventBus<StoryEvent>();

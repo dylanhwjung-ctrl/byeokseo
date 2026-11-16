@@ -30,7 +30,13 @@ export async function createRendererHost(
   stageEl: HTMLElement,
   bus: EventBus<StoryEvent>,
   factories: { diorama?: () => Renderer; flat: () => Renderer },
-  opts: { forceFlat?: boolean; webgl2Available: boolean; mountTimeoutMs?: number },
+  opts: {
+    forceFlat?: boolean;
+    webgl2Available: boolean;
+    mountTimeoutMs?: number;
+    /** Aborting disposes the host, also while a renderer mount is still pending. */
+    signal?: AbortSignal;
+  },
 ): Promise<RendererHost> {
   const state: StageState = {};
   let current: Renderer | null = null;
@@ -86,6 +92,7 @@ export async function createRendererHost(
   }
 
   async function mountDiorama(): Promise<boolean> {
+    if (disposed) return true;
     let dio: Renderer | null = null;
     try {
       dio = factories.diorama!();
@@ -100,6 +107,11 @@ export async function createRendererHost(
       return false;
     }
     const d = dio;
+    if (disposed) {
+      // The host went away while the mount was pending: drop the diorama, mount nothing else.
+      d.dispose();
+      return true;
+    }
     d.onFatal((err) => {
       console.error('[render] diorama fatal, falling back to flat', err);
       if (disposed || current !== d) return;
@@ -125,6 +137,9 @@ export async function createRendererHost(
       if (current) await applyState(current);
     });
   });
+
+  if (opts.signal?.aborted) host.dispose();
+  else opts.signal?.addEventListener('abort', () => host.dispose(), { once: true });
 
   const kind = selectRenderer({ ...opts, hasDiorama: !!factories.diorama });
   const ok = kind === 'diorama' ? await mountDiorama() : false;
