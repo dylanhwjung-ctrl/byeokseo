@@ -203,6 +203,24 @@ describe('dialogue', () => {
       press(document, { key: '1' });
       expect(runtime.choose).toHaveBeenCalledWith(0);
     });
+
+    it('number keys work while a choice button has focus (after a Tab or a click)', () => {
+      const { bus, runtime, root } = mount();
+      bus.emit({ type: 'choices', options: [{ index: 4, text: '가' }, { index: 7, text: '나' }] });
+      const first = root.querySelector<HTMLButtonElement>('.choice')!;
+      first.focus();
+      press(first, { key: '2' });
+      expect(runtime.choose).toHaveBeenCalledWith(7);
+    });
+
+    it('number keys on other buttons (e.g. the debug panel) still do not pick a choice', () => {
+      const { bus, runtime, root } = mount();
+      bus.emit({ type: 'choices', options: [{ index: 0, text: '가' }] });
+      const other = document.createElement('button');
+      root.append(other);
+      press(other, { key: '1' });
+      expect(runtime.choose).not.toHaveBeenCalled();
+    });
   });
 
   it('dispose removes the key, click and bus listeners', () => {
@@ -230,6 +248,13 @@ describe('dialogue', () => {
     const rootBlock = /:root\s*\{[^}]*\}/.exec(css)![0];
     expect(rootBlock).toMatch(/font-size:\s*clamp\([^)]*vh[^)]*\)/);
     expect(rootBlock).toContain('--hanji');
+  });
+
+  it('dialogue width is in rem (scales with the clamp() font on 4K), capped by the viewport', () => {
+    const css = readFileSync('src/ui/styles.css', 'utf8');
+    const wrap = /\.dialogue-wrap\s*\{[^}]*\}/.exec(css)![0];
+    expect(wrap).toMatch(/width:\s*min\(\s*40rem\s*,\s*calc\(100vw - 2rem\)\s*\)/);
+    expect(wrap).not.toMatch(/\d+px/);
   });
 });
 

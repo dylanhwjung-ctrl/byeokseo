@@ -42,8 +42,8 @@ body {
   left: 50%;
   bottom: 1.5rem;
   transform: translateX(-50%);
-  width: min(960px, calc(100vw - 2rem));
-  max-width: 960px;
+  /* rem follows the clamp() root font, so the line length stays the same on 1080p and 4K. */
+  width: min(40rem, calc(100vw - 2rem));
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -152,4 +152,21 @@ body {
   color: #f6ecd6;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
   pointer-events: none;
+}
+
+/* Presenter-facing warning (e.g. an unknown ?preset=); click to dismiss. */
+.warn-banner {
+  position: fixed;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  max-width: calc(100vw - 2rem);
+  padding: 0.4rem 0.9rem;
+  background: rgba(140, 47, 36, 0.92);
+  color: #fbeee0;
+  border: 1px solid #e0a080;
+  border-radius: 4px;
+  font: 0.7rem/1.4 system-ui, sans-serif;
+  cursor: pointer;
 }

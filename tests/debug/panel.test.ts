@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountDebugPanel } from '../../src/debug/panel';
 import { DEBUG_PRESETS, presetFromParams } from '../../src/debug/presets';
+import { showBanner } from '../../src/ui/banner';
 
 function setup() {
   const root = document.createElement('div');
@@ -106,8 +107,33 @@ describe('presetFromParams (?scene=…&preset=…)', () => {
   it('defaults to 1-0 with no preset; unknown preset is dropped with a warning', () => {
     expect(presetFromParams(new URLSearchParams(''))).toEqual({ scene: '1-0', preset: undefined });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(presetFromParams(new URLSearchParams('scene=4-9&preset=nope'))).toEqual({ scene: '4-9', preset: undefined });
+    const r = presetFromParams(new URLSearchParams('scene=4-9&preset=nope'));
+    expect(r).toMatchObject({ scene: '4-9', preset: undefined });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+    // The warning is also returned so the page can show it on screen (not only in the console).
+    expect(r.warning).toContain('"nope"');
+    expect(r.warning).toContain('corridor_full');
+    expect(presetFromParams(new URLSearchParams('scene=4-6&preset=corridor_bare')).warning).toBeUndefined();
+  });
+});
+
+describe('showBanner', () => {
+  it('shows a visible alert that is dismissed by a click or after its timeout', () => {
+    vi.useFakeTimers();
+    try {
+      const root = document.createElement('div');
+      const el = showBanner(root, 'preset "nope"', 1000);
+      expect(root.contains(el)).toBe(true);
+      expect(el.getAttribute('role')).toBe('alert');
+      expect(el.textContent).toBe('preset "nope"');
+      el.click();
+      expect(root.contains(el)).toBe(false);
+      const el2 = showBanner(root, 'x', 1000);
+      vi.advanceTimersByTime(1001);
+      expect(root.contains(el2)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

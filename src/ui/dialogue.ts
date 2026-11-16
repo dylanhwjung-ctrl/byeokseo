@@ -177,7 +177,9 @@ export function mountUI(
 
   function onKeyDown(ev: KeyboardEvent): void {
     if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (isOwnedByControl(ev.target)) return;
+    // A focused choice button (after Tab or a click) must not swallow the number keys.
+    const onChoice = ev.target instanceof Element && ev.target.closest('.choice') !== null;
+    if (isOwnedByControl(ev.target) && !(onChoice && mode === 'choices' && /^[1-9]$/.test(ev.key))) return;
     if (mode === 'choices') {
       if (/^[1-9]$/.test(ev.key)) {
         ev.preventDefault();

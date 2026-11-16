@@ -9,6 +9,7 @@ import { FlatRenderer } from './render/flat/FlatRenderer';
 import { detectWebGL2 } from './render/select';
 import type { Renderer } from './render/types';
 import { presetFromParams } from './debug/presets';
+import { showBanner } from './ui/banner';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -51,10 +52,13 @@ async function startStory(): Promise<void> {
 
   // `?scene=4-6&preset=corridor_full` opens a scene with a state preset (demo; no panel needed).
   const start = presetFromParams(params);
+  // URL typos are shown on screen too: the presenter cannot see the console during the demo.
+  if (start.warning) showBanner(app, start.warning);
   try {
     runtime.jumpTo(start.scene, start.preset);
   } catch (err) {
     console.error(`[story] cannot start at ${start.scene}; starting from 1-0`, err);
+    showBanner(app, `Cannot start at scene "${start.scene}"; starting from 1-0`);
     runtime.jumpTo('1-0');
   }
   if (params.get('debug') === '1') {

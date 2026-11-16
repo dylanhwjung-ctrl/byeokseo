@@ -39,18 +39,21 @@ export const DEBUG_SCENES = ['4-6', '4-7', '4-8', '4-9', '4-10'] as const;
 
 /**
  * Start position from the URL: `?scene=4-6&preset=corridor_full` (works without the debug panel, for the demo).
- * No scene → 1-0. An unknown preset is dropped with a warning (the scene still opens).
+ * No scene → 1-0. An unknown preset is dropped with a warning (the scene still opens); the warning is
+ * also returned so the page can show it on screen.
  */
 export function presetFromParams(params: URLSearchParams): {
   scene: string;
   preset: Record<string, PresetValue> | undefined;
+  warning?: string;
 } {
   const scene = params.get('scene')?.trim() || '1-0';
   const id = params.get('preset');
   if (id === null || id === '') return { scene, preset: undefined };
   if (!isDebugPresetId(id)) {
-    console.warn(`[debug] unknown preset "${id}"; known: ${Object.keys(DEBUG_PRESETS).join(', ')}`);
-    return { scene, preset: undefined };
+    const known = Object.keys(DEBUG_PRESETS).join(', ');
+    console.warn(`[debug] unknown preset "${id}"; known: ${known}`);
+    return { scene, preset: undefined, warning: `Unknown preset "${id}" ignored (known: ${known})` };
   }
   return { scene, preset: { ...DEBUG_PRESETS[id] } };
 }
