@@ -321,7 +321,7 @@ async function runSaveStages(stage: string, ctx: Ctx): Promise<void> {
       ext.loseContext();
       await until(() => app.querySelector('.fatal-notice') !== null, 'the fatal notice');
       await wait(400);
-      const saved = (await import('../game/save')).loadGame();
+      const saved = (await import('../game/save')).loadGame((await import('../story/storyId')).STORY_ID);
       report(`saved=${saved ? saved.ch1.phase : 'none'} failed=${world.failed}`);
       return;
     }

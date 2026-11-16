@@ -62,7 +62,11 @@ const isLine = (x: unknown): boolean =>
 const isAct = (x: unknown): boolean =>
   isObj(x) && x.type === 'act' && typeof x.name === 'string' && (x.arg === undefined || typeof x.arg === 'string');
 
-/** Whether `x` has the shape of a `Ch1Save` (a save read back from storage). */
+/**
+ * Whether `x` has the shape of a `Ch1Save` (a save read back from storage), and holds together:
+ * inspecting and leaving are held positions; from after_confirm on the notebook is locked; the
+ * traces found are all in the notebook's list.
+ */
 export function isCh1Save(x: unknown): x is Ch1Save {
   if (!isObj(x)) return false;
   const nb = x.notebook;
@@ -75,7 +79,11 @@ export function isCh1Save(x: unknown): x is Ch1Save {
   if (held !== null && !(isObj(held) && Array.isArray(held.acts) && held.acts.every(isAct) && (held.line === null || isLine(held.line)))) return false;
   const shown = x.shown;
   if (shown !== null && !(isLine(shown) || (isObj(shown) && shown.type === 'choices'))) return false;
-  return Array.isArray(x.opened) && x.opened.every((t) => TABLEAU_IDS.includes(t as string));
+  if (!Array.isArray(x.opened) || !x.opened.every((t) => TABLEAU_IDS.includes(t as string))) return false;
+  const phase = x.phase as Ch1Phase;
+  if ((phase === 'inspecting' || phase === 'leaving') && held === null) return false;
+  if ((phase === 'after_confirm' || phase === 'leaving' || phase === 'ended') && nb.confirmed !== true) return false;
+  return x.foundMarks.every((m) => (nb.found as MarkId[]).includes(m));
 }
 
 /**
@@ -115,6 +123,11 @@ export interface Ch1Deps {
   persist?(save: Ch1Save): void;
   /** The chapter is over (the gate was used): show the chapter-end screen. */
   onEnded?(summary: Ch1Summary): void;
+  /**
+   * The story threw while the player moved it on (e.g. a stale ink path). The chapter has stopped
+   * (no more input, no save); show a notice. Without it the error is only logged.
+   */
+  onStoryError?(err: unknown): void;
 }
 
 /**
@@ -198,10 +211,10 @@ export class Ch1 {
     const { world, loc, runtime, bus } = this.deps;
     const story: StoryPort = {
       advance: () => {
-        if (this.storyOpen) runtime.advance();
+        if (this.storyOpen) this.guardStory(() => runtime.advance());
       },
       choose: (index) => {
-        if (this.storyOpen) runtime.choose(index);
+        if (this.storyOpen) this.guardStory(() => runtime.choose(index));
       },
     };
     this.ui = this.deps.mountDialogue(story);
@@ -327,6 +340,21 @@ export class Ch1 {
   /** Stops without saving (the page is about to reload, e.g. "처음부터" after the save was cleared). */
   freeze(): void {
     this.halted = true;
+  }
+
+  /** Runs a story step from player input; a throw stops the chapter and is reported (`onStoryError`). */
+  private guardStory(fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      console.error('[ch1] the story failed', err);
+      this.freeze();
+      try {
+        this.deps.onStoryError?.(err);
+      } catch (e) {
+        console.error('[ch1] onStoryError failed', e);
+      }
+    }
   }
 
   /** Saves once the current input has been handled (several changes in one go save once). */
@@ -456,8 +484,10 @@ export class Ch1 {
     world.fp.sit(loc.seat.pos, loc.seat.yaw);
     this.actions.look('sit');
     this.setPhase('seated_dialogue');
-    runtime.jumpTo('1-1');
-    runtime.advance();
+    this.guardStory(() => {
+      runtime.jumpTo('1-1');
+      runtime.advance();
+    });
   }
 
   /**
@@ -469,10 +499,11 @@ export class Ch1 {
     if (this.phase !== 'leaving' || this.halted) return;
     this.passThrough = true;
     try {
-      this.deps.runtime.advance();
+      this.guardStory(() => this.deps.runtime.advance());
     } finally {
       this.passThrough = false;
     }
+    if (this.halted) return;
     if (this.phase === 'leaving') this.end(); // an ink without chapter_end still ends here
   }
 
@@ -524,7 +555,8 @@ export class Ch1 {
     this.deps.inspection.open(
       () => this.onInspectConfirmed(),
       (id) => {
-        if (this.halted) return;
+        // After the lock the notebook takes no more traces; neither does the found list.
+        if (this.halted || this.nb.confirmed) return;
         this.found.add(id);
         this.setNotebook(withFound(this.nb, id));
         this.scheduleSave();
@@ -556,7 +588,7 @@ export class Ch1 {
     this.deps.world.setInputMode('fp');
     this.letter.visible = true;
     this.setPhase('after_confirm');
-    this.deps.runtime.advance();
+    this.guardStory(() => this.deps.runtime.advance());
   }
 
   /** Per-frame: timed actions (run from the location's update). */

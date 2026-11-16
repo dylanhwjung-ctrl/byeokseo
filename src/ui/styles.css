@@ -632,6 +632,7 @@ body {
 }
 
 .fatal-reload,
+.fatal-restart,
 .ending-restart {
   font: inherit;
   color: var(--hanji);
@@ -646,8 +647,17 @@ body {
   font-size: 0.95rem;
 }
 
+.fatal-restart {
+  margin-top: -0.6rem;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+}
+
 .fatal-reload:hover,
 .fatal-reload:focus-visible,
+.fatal-restart:hover,
+.fatal-restart:focus-visible,
 .ending-restart:hover,
 .ending-restart:focus-visible {
   color: var(--ink);

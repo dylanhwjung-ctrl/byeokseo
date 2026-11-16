@@ -1,12 +1,14 @@
 import { isCh1Save, type Ch1Save } from './chapter/ch1';
 
 /**
- * The saved game: one slot in localStorage. `ch1` is chapter 1's snapshot (`Ch1.snapshot`): its
- * phase, the notebook, the traces found, the ink state, the runtime's held position, the line on
- * screen and the moments opened.
+ * The saved game: one slot in localStorage. `storyId` is the fingerprint of the story it was made
+ * with (`STORY_ID`); `ch1` is chapter 1's snapshot (`Ch1.snapshot`): its phase, the notebook, the
+ * traces found, the ink state, the runtime's held position, the line on screen and the moments
+ * opened.
  */
 export interface SaveData {
   v: 1;
+  storyId: string;
   ch1: Ch1Save;
 }
 
@@ -45,8 +47,12 @@ export function saveGame(d: SaveData): void {
   }
 }
 
-/** Reads the save: null when there is none, it is broken JSON, another version or the wrong shape. */
-export function loadGame(): SaveData | null {
+/**
+ * Reads the save: null when there is none, it is broken JSON, another version or the wrong shape.
+ * A save made with another story (its `storyId` is not `expectedStoryId`) is cleared and null: its ink
+ * state and saved line belong to text that is no longer there.
+ */
+export function loadGame(expectedStoryId: string): SaveData | null {
   let raw: string | null = null;
   try {
     raw = storage()?.getItem(SAVE_KEY) ?? null;
@@ -58,9 +64,14 @@ export function loadGame(): SaveData | null {
   try {
     const d = JSON.parse(raw) as unknown;
     if (!d || typeof d !== 'object') return null;
-    const o = d as { v?: unknown; ch1?: unknown };
-    if (o.v !== 1 || !isCh1Save(o.ch1)) return null;
-    return { v: 1, ch1: o.ch1 };
+    const o = d as { v?: unknown; storyId?: unknown; ch1?: unknown };
+    if (o.v !== 1 || typeof o.storyId !== 'string' || !isCh1Save(o.ch1)) return null;
+    if (o.storyId !== expectedStoryId) {
+      console.info('[save] the save was made with another version of the story; starting over');
+      clearSave();
+      return null;
+    }
+    return { v: 1, storyId: o.storyId, ch1: o.ch1 };
   } catch {
     return null;
   }

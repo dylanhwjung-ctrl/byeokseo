@@ -11,6 +11,7 @@ import { Ch1, type Ch1Save } from '../../src/game/chapter/ch1';
 import { NotebookView } from '../../src/game/notebook/NotebookView';
 import type { MarkId } from '../../src/game/inspect/marks';
 import { SAVE_KEY, clearSave, loadGame, resetSaveWarning, saveGame, type SaveData } from '../../src/game/save';
+import { STORY_ID, storyFingerprint } from '../../src/story/storyId';
 
 const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -24,8 +25,12 @@ afterEach(() => {
   resetSaveWarning();
 });
 
+/** The story fingerprint the samples are saved under. */
+const SID = 'story-a';
+
 const sample = (): SaveData => ({
   v: 1,
+  storyId: SID,
   ch1: {
     phase: 'inspecting',
     notebook: { found: ['K01', 'K04'], slots: ['K01', null, null, null], confirmed: false },
@@ -42,40 +47,81 @@ describe('save storage', () => {
     const d = sample();
     saveGame(d);
     expect(localStorage.getItem(SAVE_KEY)).not.toBeNull();
-    expect(loadGame()).toEqual(d);
+    expect(loadGame(SID)).toEqual(d);
     clearSave();
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
   });
 
   it('corrupt save returns null (broken JSON, another version, a wrong shape)', () => {
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     const put = (v: unknown) => localStorage.setItem(SAVE_KEY, typeof v === 'string' ? v : JSON.stringify(v));
     put('{not json');
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     put({ ...sample(), v: 2 });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     put({ v: 1 });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     put(null);
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     const bad = (patch: Partial<Ch1Save>) => put({ v: 1, ch1: { ...sample().ch1, ...patch } });
     bad({ phase: 'flying' as never });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     bad({ notebook: { found: ['K01'], slots: ['K01', null], confirmed: false } });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     bad({ notebook: { found: ['K99' as MarkId], slots: [null, null, null, null], confirmed: false } });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     bad({ story: 42 as never });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     bad({ foundMarks: 'K01' as never });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     bad({ opened: ['T9' as never] });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     bad({ held: { acts: 'x' } as never });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     // A good one still loads.
     put(sample());
-    expect(loadGame()).toEqual(sample());
+    expect(loadGame(SID)).toEqual(sample());
+    // No story fingerprint: not this save format.
+    const { storyId: _drop, ...noId } = sample();
+    put(noId);
+    expect(loadGame(SID)).toBeNull();
+  });
+
+  it('a save made with another story (fingerprint) is not loaded, and is cleared', () => {
+    saveGame({ ...sample(), storyId: 'a' });
+    expect(loadGame('b')).toBeNull();
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+    saveGame({ ...sample(), storyId: 'a' });
+    expect(loadGame('a')?.storyId).toBe('a');
+  });
+
+  it('the story fingerprint follows the story JSON', () => {
+    expect(STORY_ID).toBe(storyFingerprint(storyJson));
+    expect(STORY_ID).toMatch(/^[0-9a-f]{8}$/);
+    const changed = JSON.parse(JSON.stringify(storyJson)) as { root: unknown[] };
+    changed.root.push('x');
+    expect(storyFingerprint(changed)).not.toBe(STORY_ID);
+  });
+
+  it('cross-checks: held while inspecting or leaving, confirmed from after_confirm on, found marks in the notebook', () => {
+    const put = (patch: Partial<SaveData['ch1']>) =>
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...sample(), ch1: { ...sample().ch1, ...patch } }));
+    const confirmedNb = { found: ['K01', 'K02', 'K05', 'K08'] as MarkId[], slots: ['K01', 'K02', 'K05', 'K08'] as MarkId[], confirmed: true };
+    put({ held: null }); // inspecting without a held position
+    expect(loadGame(SID)).toBeNull();
+    put({ phase: 'leaving', held: null, notebook: confirmedNb, foundMarks: confirmedNb.found });
+    expect(loadGame(SID)).toBeNull();
+    for (const phase of ['after_confirm', 'leaving', 'ended'] as const) {
+      put({ phase }); // notebook not confirmed
+      expect(loadGame(SID)).toBeNull();
+    }
+    put({ foundMarks: ['K01', 'K03'] }); // K03 is not in the notebook's found list
+    expect(loadGame(SID)).toBeNull();
+    // The consistent versions load.
+    put({ phase: 'leaving', notebook: confirmedNb, foundMarks: confirmedNb.found });
+    expect(loadGame(SID)?.ch1.phase).toBe('leaving');
+    put({ phase: 'after_confirm', held: null, notebook: confirmedNb, foundMarks: confirmedNb.found });
+    expect(loadGame(SID)?.ch1.phase).toBe('after_confirm');
   });
 
   it('localStorage throwing does not crash (full, disabled, blocked); the failure is logged once', () => {
@@ -90,7 +136,7 @@ describe('save storage', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('denied', 'SecurityError');
     });
-    expect(loadGame()).toBeNull();
+    expect(loadGame(SID)).toBeNull();
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
       throw new DOMException('denied', 'SecurityError');
     });
@@ -107,7 +153,7 @@ describe('save storage', () => {
     });
     try {
       expect(() => saveGame(sample())).not.toThrow();
-      expect(loadGame()).toBeNull();
+      expect(loadGame(SID)).toBeNull();
       expect(() => clearSave()).not.toThrow();
     } finally {
       Object.defineProperty(window, 'localStorage', desc);
@@ -182,9 +228,9 @@ function setup(saved?: Ch1Save | null, storyJsonOverride?: object) {
 /** The last save, through localStorage (as a reload would read it). */
 function reloadSave(t: ReturnType<typeof setup>): Ch1Save {
   const s = t.saves.at(-1)!;
-  saveGame({ v: 1, ch1: s });
+  saveGame({ v: 1, storyId: SID, ch1: s });
   t.dispose();
-  return loadGame()!.ch1;
+  return loadGame(SID)!.ch1;
 }
 
 describe('chapter 1 save and resume', () => {

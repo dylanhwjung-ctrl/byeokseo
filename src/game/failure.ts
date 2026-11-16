@@ -4,6 +4,7 @@ import type { World } from './engine/World';
 export const FAILURE_TEXT = {
   fatal: '화면을 다시 불러와야 합니다',
   reload: '다시 불러오기',
+  restart: '처음부터',
   noWebGL: '이 시험 장면은 3D가 필요합니다',
 } as const;
 
@@ -19,9 +20,10 @@ export function showNoWebGL(host: HTMLElement): HTMLElement {
 
 /**
  * "화면을 다시 불러와야 합니다" with a "다시 불러오기" button (calls `reload`), over everything in
- * `host` (the dead canvas stays underneath). Only one at a time.
+ * `host` (the dead canvas stays underneath), and a small "처음부터" (calls `restart`: clear the save
+ * and reload) for when the save itself keeps failing. Only one at a time.
  */
-export function showReloadNotice(host: HTMLElement, reload: () => void): HTMLElement {
+export function showReloadNotice(host: HTMLElement, reload: () => void, restart?: () => void): HTMLElement {
   const existing = host.querySelector<HTMLElement>('.fatal-notice');
   if (existing) return existing;
   const doc = host.ownerDocument;
@@ -37,6 +39,14 @@ export function showReloadNotice(host: HTMLElement, reload: () => void): HTMLEle
   btn.textContent = FAILURE_TEXT.reload;
   btn.addEventListener('click', () => reload());
   el.append(text, btn);
+  if (restart) {
+    const again = doc.createElement('button');
+    again.type = 'button';
+    again.className = 'fatal-restart';
+    again.textContent = FAILURE_TEXT.restart;
+    again.addEventListener('click', () => restart());
+    el.append(again);
+  }
   host.append(el);
   btn.focus();
   return el;
@@ -46,7 +56,10 @@ export function showReloadNotice(host: HTMLElement, reload: () => void): HTMLEle
  * When the World fails (a WebGL context loss, an error in a frame): save at once, then the
  * reload notice. After the reload the game continues from that save. Reported once.
  */
-export function wireFatal(world: Pick<World, 'onFatal'>, opts: { host: HTMLElement; saveNow(): void; reload(): void }): void {
+export function wireFatal(
+  world: Pick<World, 'onFatal'>,
+  opts: { host: HTMLElement; saveNow(): void; reload(): void; restart?(): void },
+): void {
   let reported = false;
   world.onFatal(() => {
     if (reported) return;
@@ -56,6 +69,6 @@ export function wireFatal(world: Pick<World, 'onFatal'>, opts: { host: HTMLEleme
     } catch (err) {
       console.error('[fatal] cannot save before the reload notice', err);
     }
-    showReloadNotice(opts.host, opts.reload);
+    showReloadNotice(opts.host, opts.reload, opts.restart && (() => opts.restart!()));
   });
 }
