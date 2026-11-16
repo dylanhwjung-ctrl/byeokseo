@@ -62,6 +62,17 @@ describe('Interact', () => {
     expect(used).toEqual(['thing']);
   });
 
+  it('disabled interactable in front of an enabled one: hovered is null', () => {
+    const { scene, camera, box, item } = setup();
+    const front = item('front', box(-1.0), () => false);
+    const back = item('back', box(-2.0));
+    const it = new Interact();
+    it.setTargets(scene, [back, front]);
+    it.update(camera);
+    expect(it.hovered).toBeNull();
+    expect(it.use()).toBe(false);
+  });
+
   it('ordinary geometry in front hides an interactable; hidden objects do not', () => {
     const { scene, camera, box, item } = setup();
     const target = item('target', box(-2));

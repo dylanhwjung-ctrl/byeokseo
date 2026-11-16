@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { World, type Location } from '../../src/game/engine/World';
 import type { Layer } from '../../src/game/engine/OneBitPass';
@@ -62,6 +62,40 @@ describe('World.setLocation', () => {
     expect(world.interact.hovered).toBeNull();
     world.setInputMode('fp');
     expect(world.inputMode).toBe('fp');
+    world.dispose();
+  });
+
+  it('an exception in onUse is caught and routed to the fatal callbacks (and logged)', () => {
+    const world = new World();
+    const log: string[] = [];
+    const { loc } = makeLocation('a', 'present', log);
+    const boom = new Error('boom');
+    loc.interactables[0].onUse = () => {
+      throw boom;
+    };
+    world.setLocation(loc);
+    const got: Error[] = [];
+    world.onFatal((e) => got.push(e));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    world.interact.hovered = loc.interactables[0];
+    expect(() => world.useHovered()).not.toThrow();
+    expect(got).toEqual([boom]);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+    world.dispose();
+  });
+
+  it('floorAt: the spawn stands on the location floor, and the controller follows it', () => {
+    const world = new World();
+    const { loc } = makeLocation('a', 'present', []);
+    loc.floorAt = (_x, z) => (z > 1 ? 0.3 : 0);
+    world.setLocation(loc);
+    expect(world.fp.pos.y).toBeCloseTo(0.3);
+    expect(world.fp.floorAt?.(0, 5)).toBeCloseTo(0.3);
+    // A location without floorAt is flat at the spawn height.
+    world.setLocation(makeLocation('b', 'present', []).loc);
+    expect(world.fp.floorAt).toBeNull();
+    expect(world.fp.pos.y).toBe(0);
     world.dispose();
   });
 });

@@ -19,7 +19,14 @@ export const FP = {
   mouseSensitivity: 0.0022,
   /** Longest step simulated in one update (a stalled tab must not fling the player). */
   maxStep: 0.1,
+  /** Highest rise in the floor a walk can climb (a stone step, a 대청); anything higher blocks. */
+  maxStepUp: 0.5,
+  /** How fast the body settles onto a new floor height (exponential rate, 1/s): a smooth step, not a pop. */
+  floorEaseRate: 10,
 } as const;
+
+/** Floor height (metres) under a point of the floor plane. */
+export type FloorAt = (x: number, z: number) => number;
 
 export type FirstPersonMode = 'walk' | 'seated';
 
@@ -88,6 +95,12 @@ export class FirstPerson {
   pitch = 0;
   seatYaw = 0;
   colliders: readonly Box2[] = [];
+  /**
+   * Floor height under a point, or null for a flat floor at the height `place` / `sit` were given.
+   * When set, walking follows it (smoothly; rises above `FP.maxStepUp` block) and `place` / `sit`
+   * stand on it.
+   */
+  floorAt: FloorAt | null = null;
   private inputEnabled = true;
   private readonly held = new Set<string>();
   private ease: Ease | null = null;
@@ -115,6 +128,8 @@ export class FirstPerson {
       const e = ev as KeyboardEvent;
       if (!this.inputEnabled || !HANDLED.has(e.code)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      // Arrows would scroll the page and WASD could trigger find-as-you-type.
+      e.preventDefault();
       this.held.add(e.code);
     });
     on(win, 'keyup', (ev) => this.held.delete((ev as KeyboardEvent).code));
@@ -169,10 +184,10 @@ export class FirstPerson {
     this.applyClamp();
   }
 
-  /** Stands at `pos` (floor point) facing `yaw`, level. */
+  /** Stands at `pos` (floor point; y from `floorAt` when set) facing `yaw`, level. */
   place(pos: Vec3, yaw: number): void {
     this.mode = 'walk';
-    this.pos.set(pos.x, pos.y, pos.z);
+    this.pos.set(pos.x, this.floorY(pos), pos.z);
     this.yaw = yaw;
     this.pitch = 0;
     this.seatYaw = yaw;
@@ -180,10 +195,13 @@ export class FirstPerson {
     this.writeCamera();
   }
 
-  /** Sits at `seatPos` (floor point) facing `seatYaw`: eye at 0.95 m, look clamped, no walking. */
+  /**
+   * Sits at `seatPos` (floor point; y from `floorAt` when set) facing `seatYaw`: eye 0.95 m above
+   * that floor, look clamped, no walking.
+   */
   sit(seatPos: Vec3, seatYaw: number): void {
     this.mode = 'seated';
-    this.pos.set(seatPos.x, seatPos.y, seatPos.z);
+    this.pos.set(seatPos.x, this.floorY(seatPos), seatPos.z);
     this.seatYaw = seatYaw;
     this.yaw = seatYaw;
     this.ease = null;
@@ -247,6 +265,7 @@ export class FirstPerson {
     this.pitch = s.pitch;
     this.seatYaw = s.seatYaw;
     this.ease = null;
+    this.applyClamp();
     this.writeCamera();
   }
 
@@ -270,10 +289,15 @@ export class FirstPerson {
           x: this.pos.x + (-s * a.forward + c * a.right) * d,
           z: this.pos.z + (-c * a.forward - s * a.right) * d,
         };
-        const p = resolveMove({ x: this.pos.x, z: this.pos.z }, to, FP.bodyRadius, this.colliders);
+        const p = this.stepTo(resolveMove({ x: this.pos.x, z: this.pos.z }, to, FP.bodyRadius, this.colliders));
         this.pos.x = p.x;
         this.pos.z = p.z;
       }
+    }
+    if (this.mode === 'walk' && this.floorAt) {
+      const target = this.floorAt(this.pos.x, this.pos.z);
+      const d = target - this.pos.y;
+      this.pos.y = Math.abs(d) < 1e-4 ? target : this.pos.y + d * (1 - Math.exp(-FP.floorEaseRate * step));
     }
     const e = this.ease;
     if (e) {
@@ -293,6 +317,25 @@ export class FirstPerson {
     for (const off of this.cleanup.splice(0)) off();
     this.held.clear();
     this.element = null;
+  }
+
+  private floorY(p: Vec3): number {
+    return this.floorAt ? this.floorAt(p.x, p.z) : p.y;
+  }
+
+  /**
+   * Refuses the part of a move that would climb more than `FP.maxStepUp`: the whole move if it
+   * can, else only along x or only along z (sliding along the ledge), else none.
+   */
+  private stepTo(to: { x: number; z: number }): { x: number; z: number } {
+    const floorAt = this.floorAt;
+    if (!floorAt) return to;
+    const here = floorAt(this.pos.x, this.pos.z);
+    const ok = (x: number, z: number) => floorAt(x, z) - here <= FP.maxStepUp + 1e-6;
+    if (ok(to.x, to.z)) return to;
+    if (ok(to.x, this.pos.z)) return { x: to.x, z: this.pos.z };
+    if (ok(this.pos.x, to.z)) return { x: this.pos.x, z: to.z };
+    return { x: this.pos.x, z: this.pos.z };
   }
 
   private applyClamp(): void {

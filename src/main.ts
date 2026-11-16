@@ -48,6 +48,9 @@ if (import.meta.env.DEV && params.get('lab') === 'lights') {
 } else if (import.meta.env.DEV && params.get('lab') === 'figures') {
   const { runFiguresLab } = await import('./dev/labFigures');
   await runFiguresLab(app);
+} else if (import.meta.env.DEV && params.get('lab') === 'sarangchae') {
+  const { runSarangchaeLab } = await import('./dev/labSarangchae');
+  await runSarangchaeLab(app);
 } else if (import.meta.env.DEV && params.get('lab') === 'onebit') {
   const { runOneBitLab } = await import('./dev/labOneBit');
   await runOneBitLab(app);

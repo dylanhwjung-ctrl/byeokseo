@@ -208,6 +208,99 @@ describe('FirstPerson', () => {
     expect(camera.rotation.x).toBeCloseTo(-0.2);
   });
 
+  it('floorAt: the eye follows the floor smoothly up and down a 0.45 m step', () => {
+    const { fp, camera } = make();
+    fp.floorAt = (_x, z) => (z < -1 ? 0.45 : 0);
+    key('keydown', 'KeyW');
+    let prev = camera.position.y;
+    let maxJump = 0;
+    for (let i = 0; i < 40; i++) {
+      fp.update(0.05);
+      maxJump = Math.max(maxJump, Math.abs(camera.position.y - prev));
+      prev = camera.position.y;
+    }
+    key('keyup', 'KeyW');
+    expect(fp.pos.z).toBeLessThan(-1.5);
+    run(fp, 1);
+    expect(fp.pos.y).toBeCloseTo(0.45, 3);
+    expect(camera.position.y).toBeCloseTo(0.45 + FP.eyeHeight, 3);
+    // Smooth: never the whole step in one frame.
+    expect(maxJump).toBeLessThan(0.25);
+    expect(maxJump).toBeGreaterThan(0);
+
+    // And back down.
+    key('keydown', 'KeyS');
+    run(fp, 2);
+    key('keyup', 'KeyS');
+    run(fp, 1);
+    expect(fp.pos.y).toBeCloseTo(0, 3);
+    expect(camera.position.y).toBeCloseTo(FP.eyeHeight, 3);
+  });
+
+  it('floorAt: a rise higher than the max step blocks walking (and slides along it)', () => {
+    const { fp } = make();
+    expect(FP.maxStepUp).toBe(0.5);
+    fp.floorAt = (_x, z) => (z < -1 ? 0.8 : 0);
+    key('keydown', 'KeyW');
+    run(fp, 2);
+    key('keyup', 'KeyW');
+    expect(fp.pos.z).toBeGreaterThanOrEqual(-1);
+    expect(fp.pos.y).toBeCloseTo(0, 5);
+    // Diagonal into the ledge keeps the sideways part.
+    key('keydown', 'KeyW');
+    key('keydown', 'KeyD');
+    run(fp, 1);
+    key('keyup', 'KeyW');
+    key('keyup', 'KeyD');
+    expect(fp.pos.x).toBeGreaterThan(0.5);
+    expect(fp.pos.z).toBeGreaterThanOrEqual(-1);
+  });
+
+  it('floorAt: place and sit take the floor height there; seated eye is relative to it', () => {
+    const { fp, camera } = make();
+    fp.floorAt = (_x, z) => (z < 0 ? 0.45 : 0);
+    fp.sit({ x: 0, y: 0, z: -2 }, 0);
+    expect(fp.pos.y).toBeCloseTo(0.45);
+    expect(camera.position.y).toBeCloseTo(0.45 + FP.seatEyeHeight);
+    fp.stand();
+    expect(camera.position.y).toBeCloseTo(0.45 + FP.eyeHeight);
+    fp.place({ x: 0, y: 0, z: 3 }, 0);
+    expect(fp.pos.y).toBeCloseTo(0);
+    // Without floorAt, the given y is kept (flat floor at that height).
+    fp.floorAt = null;
+    fp.place({ x: 0, y: 1.2, z: 3 }, 0);
+    expect(camera.position.y).toBeCloseTo(1.2 + FP.eyeHeight);
+  });
+
+  it('handled keys call preventDefault (not in typing targets, not with modifiers, not while disabled)', () => {
+    make();
+    const press = (code: string, target: EventTarget = window, init: KeyboardEventInit = {}) => {
+      const ev = new KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(ev);
+      target.dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
+      return ev.defaultPrevented;
+    };
+    expect(press('ArrowLeft')).toBe(true);
+    expect(press('ArrowDown', document.body)).toBe(true);
+    expect(press('KeyW')).toBe(true);
+    expect(press('KeyQ')).toBe(false);
+    const input = document.createElement('input');
+    document.body.append(input);
+    expect(press('ArrowLeft', input)).toBe(false);
+    expect(press('ArrowLeft', window, { ctrlKey: true })).toBe(false);
+    fp!.setInputEnabled(false);
+    expect(press('ArrowLeft')).toBe(false);
+  });
+
+  it('restore applies the look clamp immediately', () => {
+    const { fp, camera } = make();
+    fp.restore({ mode: 'seated', pos: { x: 0, y: 0, z: 0 }, yaw: 2.5, pitch: 1.2, seatYaw: 0 });
+    expect(fp.yaw).toBeCloseTo(70 * DEG);
+    expect(fp.pitch).toBeCloseTo(35 * DEG);
+    expect(camera.rotation.y).toBeCloseTo(70 * DEG);
+    expect(camera.rotation.x).toBeCloseTo(35 * DEG);
+  });
+
   it('ignores input while input is disabled (inspect mode)', () => {
     const { fp } = make();
     fp.setInputEnabled(false);

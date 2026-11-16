@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { createFigure, JOINTS, type FigureSpec } from '../../src/game/figures/Figure';
-import { POSES } from '../../src/game/figures/poses';
+import { POSES, withPose } from '../../src/game/figures/poses';
 import { faceFor } from '../../src/game/figures/face';
 import { LAYER_NO_OUTLINE_NO_RAY } from '../../src/game/engine/layers';
 
@@ -67,6 +67,30 @@ describe('createFigure', () => {
         expect(pelvis, name).toBeGreaterThan(0.8);
       }
     }
+  });
+
+  it('withPose merges overrides over a base pose without changing either', () => {
+    const base = POSES.seatedTea;
+    const before = JSON.stringify(base);
+    const p = withPose(base, { head: [0, 30, 0], wristR: [10, 0, 0] });
+    expect(p.head).toEqual([0, 30, 0]);
+    expect(p.wristR).toEqual([10, 0, 0]);
+    expect(p.hipL).toEqual(base.hipL);
+    expect(p.spine).toEqual(base.spine);
+    expect(JSON.stringify(base)).toBe(before);
+    expect(p).not.toBe(base);
+  });
+
+  it('a raised root (figure on a 대청 floor) keeps grounding relative to the root', () => {
+    const flat = createFigure(spec());
+    flat.setPose(POSES.seatedTea);
+    const raised = createFigure(spec());
+    raised.root.position.y = 0.45;
+    raised.setPose(POSES.seatedTea);
+    expect(worldY(raised.joints.pelvis)).toBeCloseTo(worldY(flat.joints.pelvis) + 0.45, 4);
+    // Moving the root after posing carries the figure along.
+    flat.root.position.y = 0.45;
+    expect(worldY(flat.joints.head)).toBeCloseTo(worldY(raised.joints.head), 4);
   });
 
   it('height scales the figure; broad is wider than slim', () => {

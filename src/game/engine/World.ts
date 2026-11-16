@@ -13,8 +13,16 @@ export interface Location {
   layer: Layer;
   build(scene: THREE.Scene): void;
   colliders: Box2[];
-  /** `pos` is a floor point (y = floor height). */
+  /** `pos` is a floor point (y = floor height; taken from `floorAt` when the location has one). */
   spawn: { pos: Vec3; yaw: number };
+  /**
+   * Floor height under (x, z), for raised floors and steps (a 대청, a 섬돌). Rises of more than
+   * `FP.maxStepUp` (0.5 m) block walking; make anything higher a wall with colliders anyway.
+   * Default: flat at the spawn height (0).
+   */
+  floorAt?(x: number, z: number): number;
+  /** Render shadow maps (lights with `castShadow`, meshes with cast / receiveShadow). Default off. */
+  shadows?: boolean;
   interactables: Interactable[];
   update?(dt: number): void;
   /** Extra cleanup; the World already disposes geometry / materials / textures of what `build` added. */
@@ -141,6 +149,7 @@ export class World {
     on(canvas, 'click', () => this.onClick());
 
     this.fp.attach(canvas);
+    this.applyShadows();
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
@@ -158,7 +167,9 @@ export class World {
     this.added = this.sceneRef.children.filter((c) => !before.has(c));
     this.current = loc;
     this.pass.setLayer(loc.layer);
+    this.applyShadows();
     this.fp.colliders = loc.colliders;
+    this.fp.floorAt = loc.floorAt ? (x, z) => loc.floorAt!(x, z) : null;
     this.fp.place(loc.spawn.pos, loc.spawn.yaw);
     this.interact.setTargets(this.sceneRef, loc.interactables);
     this.pass.setHighlight(null);
@@ -231,19 +242,39 @@ export class World {
     if (this.renderer) this.pass.render(this.renderer, this.sceneRef, this.cameraRef);
   }
 
+  /**
+   * Uses what the crosshair is on (what a click does). An exception thrown by its `onUse` is
+   * caught and reported like a frame error (logged, `onFatal`). Returns whether something was used.
+   */
+  useHovered(): boolean {
+    try {
+      return this.interact.use();
+    } catch (err) {
+      this.fatal(err instanceof Error ? err : new Error(String(err)));
+      return false;
+    }
+  }
+
   private onClick(): void {
     if (this.mode !== 'fp') return;
-    this.interact.use();
+    this.useHovered();
     // Using something may have switched to 'inspect'; only then is the pointer left free.
-    if (this.mode === 'fp') this.fp.lock();
+    if (this.mode === 'fp' && !this.fatalReported) this.fp.lock();
   }
 
   private fatal(err: Error): void {
     if (this.fatalReported) return;
     this.fatalReported = true;
     this.stopLoop();
-    if (this.fatalCbs.length === 0) console.error('[world]', err);
+    console.error('[world]', err);
     for (const cb of this.fatalCbs) cb(err);
+  }
+
+  private applyShadows(): void {
+    const r = this.renderer;
+    if (!r) return;
+    r.shadowMap.enabled = !!this.current?.shadows;
+    r.shadowMap.type = THREE.PCFShadowMap;
   }
 
   private resize(): void {

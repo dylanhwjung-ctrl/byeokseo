@@ -98,6 +98,11 @@ export type PoseName =
 
 const deg = (j: Joint, v: V3): Pose => ({ [j]: v });
 
+/** `base` with `overrides` laid over it, joint by joint (a new object; neither input changes). */
+export function withPose(base: Pose, overrides: Pose): Pose {
+  return { ...base, ...overrides };
+}
+
 /**
  * The poses the scenes need. Facing +Z; the low tea table / writing desk (about 0.3 m high)
  * sits ~0.4 m in front of a seated figure. Teapot, brush, paper and pole are separate props.
