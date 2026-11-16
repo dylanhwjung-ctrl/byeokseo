@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b0907"/>
+      <stop offset="0.6" stop-color="#1c1510"/>
+      <stop offset="1" stop-color="#0e0b08"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#241a12"/>
+      <stop offset="1" stop-color="#0a0806"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ff5a3c" stop-opacity="0.85"/>
+      <stop offset="0.35" stop-color="#c8341f" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#8c2f24" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#wall)"/>
+  <polygon points="0,900 1600,900 1000,520 600,520" fill="url(#floor)"/>
+  <rect x="600" y="300" width="400" height="220" fill="#060504"/>
+  <g stroke="#3a2a1c" stroke-width="3" opacity="0.7">
+    <line x1="0" y1="900" x2="600" y2="520"/><line x1="1600" y1="900" x2="1000" y2="520"/>
+    <line x1="0" y1="0" x2="600" y2="300"/><line x1="1600" y1="0" x2="1000" y2="300"/>
+  </g>
+  <g fill="#2b1e14" stroke="#4a3623" stroke-width="2">
+    <rect x="40" y="0" width="90" height="900"/><rect x="1470" y="0" width="90" height="900"/>
+    <rect x="230" y="60" width="60" height="750"/><rect x="1310" y="60" width="60" height="750"/>
+    <rect x="380" y="150" width="40" height="580"/><rect x="1180" y="150" width="40" height="580"/>
+    <rect x="490" y="215" width="26" height="410"/><rect x="1084" y="215" width="26" height="410"/>
+    <rect x="565" y="260" width="16" height="290"/><rect x="1019" y="260" width="16" height="290"/>
+  </g>
+  <g>
+    <circle cx="85" cy="260" r="150" fill="url(#glow)"/><ellipse cx="85" cy="260" rx="26" ry="38" fill="#d9442b"/>
+    <circle cx="1515" cy="260" r="150" fill="url(#glow)"/><ellipse cx="1515" cy="260" rx="26" ry="38" fill="#d9442b"/>
+    <circle cx="260" cy="300" r="110" fill="url(#glow)"/><ellipse cx="260" cy="300" rx="18" ry="27" fill="#d9442b"/>
+    <circle cx="1340" cy="300" r="110" fill="url(#glow)"/><ellipse cx="1340" cy="300" rx="18" ry="27" fill="#d9442b"/>
+    <circle cx="400" cy="330" r="70" fill="url(#glow)"/><ellipse cx="400" cy="330" rx="11" ry="17" fill="#d9442b"/>
+  </g>
+</svg>
