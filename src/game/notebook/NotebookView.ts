@@ -80,9 +80,17 @@ export class NotebookView {
     this.panel.hidden = true;
     this.panel.setAttribute('role', 'dialog');
     this.panel.setAttribute('aria-label', '수첩');
-    this.tab = button('nb-tab', '수첩', () => this.toggleCb());
+    this.tab = button('nb-tab', '수첩', () => {
+      this.toggleCb();
+      // A click must not leave the keyboard focus on the tab: Space / Enter belong to the dialogue.
+      this.tab.blur();
+    });
     this.tab.hidden = true;
     this.tab.setAttribute('aria-keyshortcuts', 'N');
+    // A mouse press does not take the focus (Chrome focuses a pressed button otherwise).
+    this.tab.addEventListener('mousedown', (ev) => ev.preventDefault());
+    // Closed, Space / Enter on the (keyboard-focused) tab are the dialogue's "next" (see mountUI).
+    this.tab.dataset.storyKeys = '';
     root.append(this.panel, this.tab);
 
     const win = root.ownerDocument.defaultView ?? window;
@@ -104,12 +112,21 @@ export class NotebookView {
     this.open = true;
     this.panel.hidden = false;
     this.tab.setAttribute('aria-expanded', 'true');
+    delete this.tab.dataset.storyKeys;
   }
 
+  /**
+   * Closes the sheet and drops the keyboard focus if it was on the sheet or the tab: a focused
+   * button would otherwise take the next Space / Enter (and reopen the notebook, or a moment)
+   * instead of the dialogue.
+   */
   hide(): void {
     this.open = false;
     this.panel.hidden = true;
     this.tab.setAttribute('aria-expanded', 'false');
+    this.tab.dataset.storyKeys = '';
+    const active = this.panel.ownerDocument.activeElement as HTMLElement | null;
+    if (active && (active === this.tab || this.panel.contains(active))) active.blur();
   }
 
   /** Whether the 수첩 tab (bottom right) shows. */

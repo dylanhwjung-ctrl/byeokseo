@@ -213,6 +213,21 @@ describe('dialogue', () => {
       expect(runtime.choose).toHaveBeenCalledWith(7);
     });
 
+    it('Space / Enter on a button marked data-story-keys (the closed 수첩 tab) are the story\'s "next"', () => {
+      const { bus, runtime, root } = mount();
+      bus.emit(line('하나'));
+      const tab = document.createElement('button');
+      tab.dataset.storyKeys = '';
+      root.append(tab);
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      tab.dispatchEvent(ev);
+      expect(runtime.advance).toHaveBeenCalledTimes(1);
+      expect(ev.defaultPrevented).toBe(true); // so the browser does not also click the tab
+      delete tab.dataset.storyKeys;
+      press(tab, { key: ' ' });
+      expect(runtime.advance).toHaveBeenCalledTimes(1);
+    });
+
     it('number keys on other buttons (e.g. the debug panel) still do not pick a choice', () => {
       const { bus, runtime, root } = mount();
       bus.emit({ type: 'choices', options: [{ index: 0, text: '가' }] });

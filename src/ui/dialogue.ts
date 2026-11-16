@@ -37,10 +37,15 @@ export interface MountedUI {
 
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
 
-/** Keys pressed in a form control / button / editable text belong to that element, not to the story. */
-function isOwnedByControl(target: EventTarget | null): boolean {
+/**
+ * Keys pressed in a form control / button / editable text belong to that element, not to the story.
+ * Except Space / Enter on an element inside `[data-story-keys]` (a persistent button such as the
+ * closed 수첩 tab): those are the story's "next", so a button left focused cannot trap the player.
+ */
+function isOwnedByControl(target: EventTarget | null, key = ''): boolean {
   if (!target || typeof (target as Element).tagName !== 'string') return false;
   const el = target as HTMLElement;
+  if ((key === ' ' || key === 'Enter') && el.closest?.('[data-story-keys]')) return false;
   if (TYPING_TAGS.has(el.tagName)) return true;
   if (el.isContentEditable) return true;
   // jsdom has no isContentEditable: fall back to the attribute on the element or an ancestor
@@ -202,7 +207,7 @@ export function mountUI(
     if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     // A focused choice button (after Tab or a click) must not swallow the number keys.
     const onChoice = ev.target instanceof Element && ev.target.closest('.choice') !== null;
-    if (isOwnedByControl(ev.target) && !(onChoice && mode === 'choices' && /^[1-9]$/.test(ev.key))) return;
+    if (isOwnedByControl(ev.target, ev.key) && !(onChoice && mode === 'choices' && /^[1-9]$/.test(ev.key))) return;
     if (suppressed) return;
     if (mode === 'choices') {
       if (/^[1-9]$/.test(ev.key)) {

@@ -190,6 +190,88 @@ describe('chapter 1 notebook', () => {
     expect(t.view.isOpen).toBe(false);
   });
 
+  describe('keyboard focus (no 수첩 tab trap)', () => {
+    /**
+     * A real key press on the focused element: keydown there, and (like the browser) a button
+     * that nobody preventDefault-ed is clicked: Enter on keydown, Space on keyup.
+     */
+    const press = (code: 'Enter' | 'Space') => {
+      const target = (document.activeElement as HTMLElement | null) ?? document.body;
+      const k = code === 'Space' ? ' ' : 'Enter';
+      const down = new KeyboardEvent('keydown', { code, key: k, bubbles: true, cancelable: true });
+      target.dispatchEvent(down);
+      const up = new KeyboardEvent('keyup', { code, key: k, bubbles: true, cancelable: true });
+      target.dispatchEvent(up);
+      if (!down.defaultPrevented && target.tagName === 'BUTTON') (target as HTMLButtonElement).click();
+    };
+
+    for (const close of ['tab', 'KeyN', 'Escape'] as const) {
+      for (const code of ['Enter', 'Space'] as const) {
+        it(`after the tab opened it and ${close} closed it, ${code} advances the line; the notebook stays shut`, () => {
+          const t = setup();
+          t.confirmed();
+          const tab = t.q('.nb-tab') as HTMLButtonElement;
+          tab.focus(); // a mouse click on the tab
+          tab.click();
+          expect(t.view.isOpen).toBe(true);
+          if (close === 'tab') tab.click();
+          else t.key(close);
+          expect(t.view.isOpen).toBe(false);
+          const text = () => t.q('.dialogue-text')!.textContent;
+          const before = text();
+          press(code);
+          expect(t.view.isOpen).toBe(false);
+          expect(text()).not.toBe(before);
+        });
+      }
+    }
+
+    it('even with the tab focused (keyboard Tab) while closed, Space / Enter go to the waiting line', () => {
+      const t = setup();
+      t.confirmed();
+      const tab = t.q('.nb-tab') as HTMLButtonElement;
+      tab.focus();
+      const text = () => t.q('.dialogue-text')!.textContent;
+      const before = text();
+      press('Enter');
+      expect(t.view.isOpen).toBe(false);
+      expect(text()).not.toBe(before);
+      // With the notebook open, Enter on the focused tab is the tab's own click: it closes.
+      t.key('KeyN');
+      expect(t.view.isOpen).toBe(true);
+      tab.focus();
+      press('Enter');
+      expect(t.view.isOpen).toBe(false);
+    });
+
+    it('a mouse press on the tab does not take the keyboard focus', () => {
+      const t = setup();
+      t.confirmed();
+      const tab = t.q('.nb-tab') as HTMLButtonElement;
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      tab.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+    });
+
+    it('"장면 열기" focused, the moment left: Space advances the line, nothing reopens', async () => {
+      const t = setup();
+      t.confirmed();
+      t.key('KeyN');
+      const open = t.qa('.nb-open')[0] as HTMLButtonElement;
+      open.focus();
+      open.click();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(t.ch1.tableauOpen).toBe('T1');
+      await t.ch1.leaveTableau();
+      const text = () => t.q('.dialogue-text')!.textContent;
+      const before = text();
+      press('Space');
+      expect(t.ch1.tableauOpen).toBeNull();
+      expect(t.view.isOpen).toBe(false);
+      expect(text()).not.toBe(before);
+    });
+  });
+
   it('the tab goes away at the chapter end', () => {
     const t = setup();
     t.confirmed();
