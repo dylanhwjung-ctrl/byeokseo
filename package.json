@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:single": "tsx scripts/check-fonts.ts && tsc && vite build --mode single",
+    "build:single": "tsx scripts/check-fonts.ts && tsx scripts/check-story.ts && tsc && vite build --mode single",
     "build:copy": "npm run build:single && tsx scripts/copy-build.ts",
     "fonts": "tsx scripts/subset-fonts.ts",
     "convert": "tsx tools/convert/index.ts",

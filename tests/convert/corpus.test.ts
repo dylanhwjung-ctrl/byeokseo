@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseChapter } from '../../tools/convert/parse.ts';
 import { escapeText } from '../../tools/convert/emit.ts';
-import { buildStory, compileInk, CHAPTER_FILES, DEFAULT_SCRIPT_DIR } from '../../tools/convert/build.ts';
+import { buildStory, compileInk, staleOutputs, CHAPTER_FILES, DEFAULT_SCRIPT_DIR } from '../../tools/convert/build.ts';
 import { OVERRIDE_SCENES } from '../../tools/convert/overrides.ts';
 import type { Block } from '../../tools/convert/types.ts';
 
@@ -47,5 +48,23 @@ describe.skipIf(!haveSource)('real chapters: corpus', () => {
       expect(readFileSync(join('story', rel), 'utf8'), `story/${rel} is stale`).toBe(built!.files.get(rel));
     }
     expect(readFileSync('src/story/story.json', 'utf8'), 'src/story/story.json is stale').toBe(compileInk(built!.files).json);
+    // The same comparison guards `npm run build:single` (scripts/check-story.ts).
+    expect(staleOutputs(built!, 'story', 'src/story/story.json')).toEqual([]);
+  });
+
+  it('staleOutputs names every committed output that differs from the build', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'byeokseo-stale-'));
+    try {
+      cpSync('story', join(tmp, 'story'), { recursive: true });
+      cpSync('src/story/story.json', join(tmp, 'story.json'));
+      writeFileSync(join(tmp, 'story/generated/ch4.ink'), 'stale');
+      writeFileSync(join(tmp, 'story.json'), '{}');
+      expect(staleOutputs(built!, join(tmp, 'story'), join(tmp, 'story.json'))).toEqual([
+        'story/generated/ch4.ink',
+        'src/story/story.json',
+      ]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

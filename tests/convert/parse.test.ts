@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseChapter } from '../../tools/convert/parse.ts';
 import type { Block } from '../../tools/convert/types.ts';
 
@@ -337,6 +337,9 @@ const DIR =
   process.env.BYEOKSEO_SCRIPT_DIR ??
   '/Users/jeonghyeon-ug/SynologyDrive/03_dgu/26-2/06_문학콘텐츠팩션/04_과제발표/벽서 게임 프로젝트/01_시나리오/본문/현대어본';
 
+const haveSource = existsSync(DIR);
+if (!haveSource) console.warn(`whole-corpus parse tests skipped: scenario folder not found (${DIR}); set BYEOKSEO_SCRIPT_DIR`);
+
 function walk(blocks: Block[], f: (b: Block) => void): void {
   for (const b of blocks) {
     f(b);
@@ -344,7 +347,7 @@ function walk(blocks: Block[], f: (b: Block) => void): void {
   }
 }
 
-describe('whole corpus', () => {
+describe.skipIf(!haveSource)('whole corpus', () => {
   const files = ['01장_현대어.md', '02장_현대어.md', '03장_현대어.md', '04장_현대어.md', '05장_결말_현대어.md'];
   const range = (p: string, a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => `${p}${a + k}`);
   const expected = [
@@ -391,7 +394,7 @@ describe('whole corpus', () => {
   });
 });
 
-describe('whole corpus fidelity', () => {
+describe.skipIf(!haveSource)('whole corpus fidelity', () => {
   interface Atom {
     text: string;
     kind: 'speech' | 'other';

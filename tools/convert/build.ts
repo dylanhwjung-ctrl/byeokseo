@@ -133,6 +133,18 @@ export function buildStory(opts: BuildOptions): BuildResult {
   return { files, generated };
 }
 
+/**
+ * Committed converter outputs that differ from `built` (or are missing): `story/<rel>` for the Ink
+ * files under `storyDir`, `src/story/story.json` for the compiled story at `storyJsonPath`.
+ * Empty = fresh. Used by the corpus test and by `npm run build:single` (scripts/check-story.ts).
+ */
+export function staleOutputs(built: BuildResult, storyDir: string, storyJsonPath: string): string[] {
+  const read = (p: string) => (existsSync(p) ? readFileSync(p, 'utf8') : undefined);
+  const stale = built.generated.filter((rel) => read(join(storyDir, rel)) !== built.files.get(rel)).map((rel) => `story/${rel}`);
+  if (read(storyJsonPath) !== compileInk(built.files).json) stale.push('src/story/story.json');
+  return stale;
+}
+
 export interface CompileResult {
   json: string;
   warnings: string[];
