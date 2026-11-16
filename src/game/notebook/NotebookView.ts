@@ -3,8 +3,8 @@ import { markDef } from '../inspect/letterContent';
 import type { MarkId } from '../inspect/marks';
 import { NOTEBOOK_SLOTS, canConfirm, type NotebookState, type TableauId } from './notebook';
 
-/** 정언각's two questions, at the head of the first page. Placeholder wording ([임시]) until the final text. */
-export const NOTEBOOK_QUESTIONS = ['[임시] 하나. 누가 이 글을 지었는가.', '[임시] 둘. 몇 사람이 이 글을 보았는가.'] as const;
+/** 정언각's two questions as 윤서하 noted them, at the head of the first page (Argon, 1장_게임대사.md). */
+export const NOTEBOOK_QUESTIONS = ['하나. 누가 지었는가.', '둘. 몇 사람이 보았는가.'] as const;
 
 const DIGITS: Record<string, number> = {
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3,

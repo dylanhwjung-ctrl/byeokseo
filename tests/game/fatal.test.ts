@@ -227,7 +227,7 @@ describe('boot: save, reload, reset', () => {
     expect(loadGame(STORY_ID)?.ch1.phase).toBe('arrive');
     // It plays.
     a.b.loc.cushion.onUse();
-    expect(a.q('.dialogue-text')!.textContent).toContain('자리에 앉자');
+    expect(a.q('.dialogue-text')!.textContent).toContain('식기 전에 들게');
   });
 
   it('a story error during play (e.g. a stale ink path) shows the notice instead of failing silently', () => {
@@ -254,6 +254,6 @@ describe('boot: save, reload, reset', () => {
     const a = boot('?debug=1');
     a.b.loc.cushion.onUse();
     expect(a.q('.dialogue-text')!.textContent).not.toContain('[시스템]');
-    expect(a.q('.dialogue-text')!.textContent).toContain('자리에 앉자');
+    expect(a.q('.dialogue-text')!.textContent).toContain('식기 전에 들게');
   });
 });

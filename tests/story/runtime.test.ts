@@ -19,7 +19,12 @@ function lines(events: StoryEvent[]) {
 
 describe('StoryRuntime', () => {
   it('emits a system line, then narration, then a spoken line', () => {
-    const { rt, events } = make();
+    const fixture = compileInkFile('tests/fixtures/lines.ink');
+    expect(fixture.errors).toEqual([]);
+    const bus = new EventBus<StoryEvent>();
+    const events: StoryEvent[] = [];
+    bus.on((e) => events.push(e));
+    const rt = new StoryRuntime(fixture.json, bus);
     rt.jumpTo('1-1');
     rt.advance();
     rt.advance();

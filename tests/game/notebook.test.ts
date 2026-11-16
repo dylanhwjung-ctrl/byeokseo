@@ -117,12 +117,12 @@ function mountView() {
 const gugyeok = (id: MarkId) => LETTER_MARKS.find((m) => m.id === id)!.gugyeok;
 
 describe('NotebookView (inspection)', () => {
-  it('shows the two [임시] questions, four slots and the found list without K ids', () => {
+  it('shows the two questions, four slots and the found list without K ids', () => {
     const t = mountView();
     t.view.show();
     t.view.render({ found: ['K01', 'K04', 'K07'], slots: ['K01', null, null, null], confirmed: false });
     expect(NOTEBOOK_QUESTIONS).toHaveLength(2);
-    for (const q of NOTEBOOK_QUESTIONS) expect(q.startsWith('[임시]')).toBe(true);
+    expect(NOTEBOOK_QUESTIONS).toEqual(['하나. 누가 지었는가.', '둘. 몇 사람이 보았는가.']);
     const text = t.q('.notebook').textContent!;
     for (const q of NOTEBOOK_QUESTIONS) expect(text).toContain(q);
     expect(t.qa('.nb-slot')).toHaveLength(4);

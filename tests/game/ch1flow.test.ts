@@ -122,7 +122,7 @@ describe('chapter 1 flow', () => {
     expect(t.ch1.phase).toBe('seated_dialogue');
     expect(t.world.fp.mode).toBe('seated');
     expect(t.q('.dialogue-box')!.hidden).toBe(false);
-    expect(t.q('.dialogue-text')!.textContent).toContain('자리에 앉자');
+    expect(t.q('.dialogue-text')!.textContent).toContain('식기 전에 들게');
 
     t.spaceUntil(() => t.q('.choice') !== null);
     t.key('1');
@@ -135,7 +135,7 @@ describe('chapter 1 flow', () => {
     expect(t.ch1.phase).toBe('after_confirm');
     expect(t.inspection.close).toHaveBeenCalledTimes(1);
     expect(t.world.inputMode).toBe('fp');
-    expect(t.q('.dialogue-text')!.textContent).toContain('문갑에 넣는다');
+    expect(t.q('.dialogue-text')!.textContent).toContain('그럼 모레 보세');
 
     expect(t.loc.exitGate.enabled()).toBe(false);
     t.spaceUntil(() => t.ch1.phase === 'leaving');
@@ -282,9 +282,9 @@ describe('chapter 1 flow', () => {
 
   it('pour: 정언각 lifts the pot, then puts it back after about 2 s (shadow map redrawn each time)', () => {
     const t = setup();
-    t.loc.cushion.onUse();
     const restY = t.loc.teapot.position.y;
     t.loc.takeShadowUpdate();
+    t.loc.cushion.onUse(); // the first line pours
     t.spaceUntil(() => t.acts().some((a) => a.name === 'pour'));
     expect(t.loc.teapot.position.y).toBeGreaterThan(restY + 0.05);
     expect(t.loc.takeShadowUpdate()).toBe(true);
@@ -383,7 +383,7 @@ describe('chapter 1 flow', () => {
     expect(t.acts().at(-1)!.name).toBe('return_letter');
     t.spaceUntil(() => t.ch1.phase === 'leaving');
     expect(t.acts().slice(-2).map((a) => a.name)).toEqual(['return_letter', 'enable_exit']);
-    expect(t.lines().at(-1)!.text).toContain('가 보시게');
+    expect(t.lines().at(-1)!.text).toContain('내 눈을 믿고 찾았다');
     await t.ch1.openTableau('T3');
     for (let i = 0; i < 10; i++) await Promise.resolve();
     await t.ch1.leaveTableau();

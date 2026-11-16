@@ -288,7 +288,7 @@ describe('chapter 1 save and resume', () => {
     b.q('.nb-confirm')!.click();
     expect(b.ch1.phase).toBe('after_confirm');
     expect(b.acts()).toEqual(['return_letter']);
-    expect(b.q('.dialogue-text')!.textContent).toContain('문갑에 넣는다');
+    expect(b.q('.dialogue-text')!.textContent).toContain('그럼 모레 보세');
   });
 
   it('saved during arrive: the yard spawn, nothing said', async () => {
