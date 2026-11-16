@@ -1,6 +1,4 @@
-import '@fontsource/noto-serif-kr/400.css';
-import '@fontsource/noto-serif-kr/700.css';
-import '@fontsource/noto-sans-kr/400.css';
+import './assets/fonts/fonts.css';
 import storyJson from './story/story.json';
 import { EventBus } from './core/eventBus';
 import type { StoryEvent } from './story/events';

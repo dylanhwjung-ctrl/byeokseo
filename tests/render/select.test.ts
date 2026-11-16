@@ -189,7 +189,7 @@ describe('FlatRenderer', () => {
     await r.mount(host);
     await r.applyStage({ bg: 'corridor_night', cam: 'jeong_closeup', light: 'dusk' });
     const img = host.querySelector<HTMLImageElement>('img.flat-bg')!;
-    expect(img.getAttribute('src')).toBe('/flat/corridor_night.svg');
+    expect(img.getAttribute('src')).toMatch(/^data:image\/svg\+xml|corridor_night.*\.svg$/);
     expect(img.style.transform).toContain('scale(');
     expect(img.style.transform).not.toBe('scale(1) translate(0%, 0%)');
     expect(host.querySelector<HTMLElement>('.flat-tint')!.style.background).not.toBe('');

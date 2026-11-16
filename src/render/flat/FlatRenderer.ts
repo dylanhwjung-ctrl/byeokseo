@@ -1,8 +1,9 @@
 import type { CharacterSlot, Renderer, StageState } from '../types';
 
-const BASE = import.meta.env.BASE_URL;
+import corridorNightUrl from '../../assets/flat/corridor_night.svg?url';
+
 const BG_MANIFEST: Record<string, string> = {
-  corridor_night: `${BASE}flat/corridor_night.svg`,
+  corridor_night: corridorNightUrl,
 };
 
 /** Colour overlay (CSS background) + filter per light preset. */

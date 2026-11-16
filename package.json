@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:single": "vite build --mode single",
+    "build:single": "tsc && vite build --mode single",
+    "build:copy": "npm run build:single && tsx scripts/copy-build.ts",
+    "fonts": "tsx scripts/subset-fonts.ts",
     "convert": "tsx tools/convert/index.ts",
     "test": "vitest run",
     "preview": "vite preview"
@@ -23,6 +25,7 @@
     "@types/node": "22.15.21",
     "@types/three": "0.187.0",
     "jsdom": "29.1.1",
+    "subset-font": "2.9.0",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vite": "8.3.8",
