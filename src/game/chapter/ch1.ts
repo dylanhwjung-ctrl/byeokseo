@@ -5,6 +5,17 @@ import type { MountedUI, StoryPort } from '../../ui/dialogue';
 import type { World } from '../engine/World';
 import type { Sarangchae } from '../locations/sarangchae';
 import type { MarkId } from '../inspect/marks';
+import type { NotebookView } from '../notebook/NotebookView';
+import {
+  canConfirm,
+  confirm,
+  copyToSlot,
+  emptyNotebook,
+  removeFromSlot,
+  withFound,
+  type NotebookState,
+  type TableauId,
+} from '../notebook/notebook';
 import { CH1_ACTIONS, Ch1Actions } from './actions';
 
 /**
@@ -32,6 +43,13 @@ export interface Ch1Deps {
   runtime: StoryRuntime;
   bus: EventBus<StoryEvent>;
   inspection: InspectionScreen;
+  /**
+   * The notebook sheet (mounted by the caller). Shown during the inspection to copy traces into
+   * the four slots; afterwards a read-only view in the present layer (N or the 수첩 tab).
+   */
+  notebookView?: NotebookView;
+  /** A "장면 열기" was pressed in the notebook (Task 9 enters the frozen scene; a no-op until then). */
+  onOpenTableau?(id: TableauId): void;
   /** Mounts the dialogue UI on the given story port (the chapter gates the runtime behind it). */
   mountDialogue(story: StoryPort): MountedUI;
   onPhase?(phase: Ch1Phase): void;
@@ -58,6 +76,8 @@ export class Ch1 {
   private readonly deps: Ch1Deps;
   private ui: MountedUI | null = null;
   private readonly found = new Set<MarkId>();
+  private nb: NotebookState = emptyNotebook();
+  private nbPrevMode: 'fp' | 'inspect' = 'fp';
   private readonly cleanup: (() => void)[] = [];
 
   constructor(deps: Ch1Deps) {
@@ -77,6 +97,16 @@ export class Ch1 {
   /** Traces found on the original letter, in the order found (the notebook's list, Task 8). */
   get foundMarks(): ReadonlySet<MarkId> {
     return this.found;
+  }
+
+  /** The notebook (found traces, the four slots, the lock): Tasks 9 and 10 read it. */
+  get notebook(): NotebookState {
+    return this.nb;
+  }
+
+  /** Whether the notebook is open over the present layer (not during the inspection). */
+  get notebookOpen(): boolean {
+    return !!this.deps.notebookView?.isOpen && this.phase !== 'inspecting';
   }
 
   /** Mounts the dialogue, puts the player in the yard and waits for them to sit. */
@@ -107,8 +137,59 @@ export class Ch1 {
     world.setClickHandler(() => this.onCanvasClick());
     this.cleanup.push(() => world.setClickHandler(null));
 
+    this.wireNotebook();
     world.setLocation(loc);
     this.setPhase('arrive');
+  }
+
+  private wireNotebook(): void {
+    const view = this.deps.notebookView;
+    if (!view) return;
+    view.onCopy((id) => this.setNotebook(copyToSlot(this.nb, id)));
+    view.onRemove((i) => this.setNotebook(removeFromSlot(this.nb, i)));
+    view.onConfirm(() => this.onInspectConfirmed());
+    view.onOpenTableau((id) => this.openTableau(id));
+    view.onToggle(() => this.toggleNotebook());
+    view.render(this.nb);
+    this.cleanup.push(() => {
+      this.closeNotebook();
+      view.setTabEnabled(false);
+    });
+  }
+
+  private setNotebook(s: NotebookState): void {
+    this.nb = s;
+    this.deps.notebookView?.render(s);
+  }
+
+  /** A "장면 열기": a no-op stub until the frozen scenes exist (Task 9). */
+  openTableau(id: TableauId): void {
+    this.deps.onOpenTableau?.(id);
+  }
+
+  /** N or the tab: opens the confirmed notebook over the present layer, or closes it. */
+  toggleNotebook(): void {
+    const view = this.deps.notebookView;
+    if (!view || !this.nb.confirmed || this.phase === 'inspecting' || this.phase === 'ended') return;
+    if (view.isOpen) this.closeNotebook();
+    else this.openNotebook();
+  }
+
+  private openNotebook(): void {
+    const { world, notebookView: view } = this.deps;
+    if (!view || view.isOpen) return;
+    // The view stops moving and the pointer is released while the notebook is open.
+    this.nbPrevMode = world.inputMode;
+    world.setInputMode('inspect');
+    view.render(this.nb);
+    view.show();
+  }
+
+  private closeNotebook(): void {
+    const { world, notebookView: view } = this.deps;
+    if (!view?.isOpen) return;
+    view.hide();
+    if (this.nbPrevMode === 'fp' && this.phase !== 'ended') world.setInputMode('fp');
   }
 
   /** The cushion: sit facing 정언각 and start the story. */
@@ -146,9 +227,15 @@ export class Ch1 {
         world.setInputMode('inspect');
         // The investigator holds the letter: the copy on the table is gone until it is put back.
         this.letter.visible = false;
+        this.deps.notebookView?.setTabEnabled(false);
+        this.setNotebook(this.nb);
+        this.deps.notebookView?.show();
         this.deps.inspection.open(
           () => this.onInspectConfirmed(),
-          (id) => this.found.add(id),
+          (id) => {
+            this.found.add(id);
+            this.setNotebook(withFound(this.nb, id));
+          },
         );
         return;
       case 'return_letter':
@@ -173,6 +260,11 @@ export class Ch1 {
   /** The inspection was confirmed: close it and let the story go on. */
   onInspectConfirmed(): void {
     if (this.phase !== 'inspecting') return;
+    // The original goes back into the chest: the notebook is locked as it stands.
+    if (canConfirm(this.nb)) this.setNotebook(confirm(this.nb));
+    const view = this.deps.notebookView;
+    view?.hide();
+    view?.setTabEnabled(this.nb.confirmed);
     this.deps.inspection.close();
     this.deps.world.setInputMode('fp');
     this.letter.visible = true;
@@ -192,10 +284,12 @@ export class Ch1 {
 
   /** Player input may advance the story only while a conversation is going on. */
   private get storyOpen(): boolean {
-    return this.phase === 'seated_dialogue' || this.phase === 'after_confirm';
+    return (this.phase === 'seated_dialogue' || this.phase === 'after_confirm') && !this.notebookOpen;
   }
 
   private end(): void {
+    this.closeNotebook();
+    this.deps.notebookView?.setTabEnabled(false);
     this.deps.loc.setExitEnabled(false);
     this.deps.world.setInputMode('inspect'); // pointer free, no crosshair over the end notice
     this.setPhase('ended');

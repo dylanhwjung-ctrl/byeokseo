@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const STAGES = ['yard', 'seated', 'pour', 'choice', 'inspect', 'returning', 'leaving', 'gate', 'ended'];
+const STAGES = ['yard', 'seated', 'pour', 'choice', 'inspect', 'notebook', 'notebook4', 'returning', 'present', 'leaving', 'gate', 'ended'];
 const URL_BASE = process.env.URL ?? 'http://localhost:5173/';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const [W, H] = (process.env.SIZE ?? '1280x720').split('x').map(Number) as [number, number];

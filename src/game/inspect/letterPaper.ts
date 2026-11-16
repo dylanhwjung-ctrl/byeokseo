@@ -22,6 +22,8 @@ export const LETTER_PAPER = {
   foldDeg: 6,
   /** How far from a crease the lean reaches (metres; about three grid cells). */
   foldWidth: 0.02,
+  /** The creases fade out over this distance from the sheet's border (metres), so its edge stays straight. */
+  edgeFade: 0.01,
 } as const;
 
 const HW = LETTER_PAPER.width / 2;
@@ -57,7 +59,9 @@ const LINES = CREASES.map(({ line, sign }) => {
 
 /**
  * Height of the flattened sheet over its plane at (x, y), metres: a tent along each crease,
- * `foldWidth` × tan(`foldDeg`) high, falling to 0 at `foldWidth` on both sides.
+ * `foldWidth` × tan(`foldDeg`) high, falling to 0 at `foldWidth` on both sides. It fades to 0
+ * (smoothly) over `edgeFade` toward the border, so the silhouette under a raking lamp has no
+ * notch where a crease meets the edge.
  */
 export function creaseHeight(x: number, y: number): number {
   const w = LETTER_PAPER.foldWidth;
@@ -66,7 +70,9 @@ export function creaseHeight(x: number, y: number): number {
     const d = Math.abs((x - l.x) * l.nx + (y - l.y) * l.ny);
     if (d < w) z += l.sign * FOLD_SLOPE * (w - d);
   }
-  return z;
+  if (z === 0) return 0;
+  const t = Math.min(1, Math.max(0, Math.min(HW - Math.abs(x), HH - Math.abs(y)) / LETTER_PAPER.edgeFade));
+  return z * t * t * (3 - 2 * t);
 }
 
 /** The sheet (front faces +z), with the creases in its vertices and normals. UVs: v up. */

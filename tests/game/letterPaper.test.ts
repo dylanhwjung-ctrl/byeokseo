@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { INSPECT } from '../../src/game/inspect/LetterInspect';
 import { LETTER_PAPER, buildPaperGeometry, creaseHeight, foldCreases, type Line2 } from '../../src/game/inspect/letterPaper';
 
 const DEG = Math.PI / 180;
@@ -87,6 +88,49 @@ describe('letter paper', () => {
     let max = 0;
     for (let i = 0; i < n.count; i++) max = Math.max(max, Math.acos(Math.min(1, n.getZ(i))) / DEG);
     expect(max).toBeGreaterThan(4);
-    expect(max).toBeLessThan(9);
+    // The fade toward the border adds a gentle slope along each crease's last centimetre.
+    expect(max).toBeLessThan(13);
+  });
+});
+
+describe('crease fade at the border', () => {
+  const hw = LETTER_PAPER.width / 2;
+  const hh = LETTER_PAPER.height / 2;
+
+  it('the displacement is 0 on the border and inside the fade margin it is reduced', () => {
+    // The crossing of a crosswise crease with the left edge, and a lengthwise crease with the top edge.
+    expect(Math.abs(creaseHeight(-hw, 0.082))).toBe(0);
+    expect(Math.abs(creaseHeight(hw, 0.058))).toBe(0);
+    expect(Math.abs(creaseHeight(-0.075, hh))).toBe(0);
+    expect(Math.abs(creaseHeight(0, -hh))).toBe(0);
+    // Half a centimetre in: well under the full tent.
+    const full = Math.tan((6 * Math.PI) / 180) * LETTER_PAPER.foldWidth;
+    expect(Math.abs(creaseHeight(0, hh - 0.005))).toBeLessThan(full * 0.6);
+    expect(Math.abs(creaseHeight(0, hh - 0.005))).toBeGreaterThan(0);
+  });
+
+  it('is full strength 1 cm or more from the border', () => {
+    const full = Math.tan((6 * Math.PI) / 180) * LETTER_PAPER.foldWidth;
+    expect(Math.abs(creaseHeight(0, hh - 0.012))).toBeCloseTo(full, 6);
+    expect(Math.abs(creaseHeight(0.075, 0))).toBeCloseTo(full, 6);
+  });
+
+  it('under the default lamp every border vertex is lit to clean paper (no fold notch in the silhouette)', () => {
+    // The paper's own shading (LetterInspect): albedo × (ambient + lamp × N·L), clipped at 1.
+    const e = (INSPECT.lightDefaultDeg * Math.PI) / 180;
+    const az = (INSPECT.lightAzimuthDeg * Math.PI) / 180;
+    const L = [Math.cos(e) * Math.cos(az), Math.cos(e) * Math.sin(az), Math.sin(e)];
+    const g = buildPaperGeometry();
+    const p = g.attributes.position!;
+    const n = g.attributes.normal!;
+    let checked = 0;
+    for (let i = 0; i < p.count; i++) {
+      const onBorder = Math.abs(Math.abs(p.getX(i)) - hw) < 1e-6 || Math.abs(Math.abs(p.getY(i)) - hh) < 1e-6;
+      if (!onBorder) continue;
+      checked++;
+      const nl = n.getX(i) * L[0]! + n.getY(i) * L[1]! + n.getZ(i) * L[2]!;
+      expect(INSPECT.ambient + INSPECT.lamp * Math.max(nl, 0)).toBeGreaterThan(1.2);
+    }
+    expect(checked).toBe(2 * 49 + 2 * 65 - 4);
   });
 });

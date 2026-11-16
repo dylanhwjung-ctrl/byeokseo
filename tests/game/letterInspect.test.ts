@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { World, WORLD } from '../../src/game/engine/World';
 import { createSarangchae } from '../../src/game/locations/sarangchae';
 import { INSPECT, LetterInspect, clampTilt, createLetterInspection } from '../../src/game/inspect/LetterInspect';
-import { LETTER_MARKS, markDef } from '../../src/game/inspect/letterContent';
+import { markDef } from '../../src/game/inspect/letterContent';
 import { regionCenter, type MarkId } from '../../src/game/inspect/marks';
 
 const DEG = Math.PI / 180;
@@ -196,34 +196,43 @@ describe('LetterInspect', () => {
   });
 });
 
-describe('createLetterInspection (temporary found list)', () => {
-  it('lists each found 국역 line and enables 확정 from four marks', () => {
+describe('createLetterInspection', () => {
+  it('reports each trace once and closes cleanly; the notebook is the chapter\'s', () => {
     const t = setup();
     const screen = createLetterInspection(t.world, t.host, { drawInk: false });
-    const onConfirm = vi.fn();
     const onFound = vi.fn();
-    screen.open(onConfirm, onFound);
-    const button = t.host.querySelector<HTMLButtonElement>('.inspect-confirm')!;
-    expect(button.disabled).toBe(true);
+    screen.open(vi.fn(), onFound);
+    expect(t.host.querySelector('.found-panel')).toBeNull();
+    expect(t.host.querySelector('.inspect-confirm')).toBeNull();
     const look = (id: MarkId, zoom: number) => {
       const [u, v] = regionCenter(markDef(id));
       screen.inspect.focus(u, v, zoom);
       screen.inspect.update(1 / 60);
     };
     look('K01', 2);
-    look('K02', 2);
-    look('K07', 2);
-    expect(button.disabled).toBe(true);
+    look('K01', 2);
     look('K04', 1.6);
-    expect(button.disabled).toBe(false);
-    const items = [...t.host.querySelectorAll('.found-item')].map((li) => li.textContent);
-    expect(items).toEqual(['K01', 'K02', 'K07', 'K04'].map((id) => LETTER_MARKS.find((m) => m.id === id)!.gugyeok));
-    expect(t.host.querySelector('.found-panel')!.textContent).not.toMatch(/K0\d/);
-    expect(onFound.mock.calls.map((c) => c[0])).toEqual(['K01', 'K02', 'K07', 'K04']);
-    button.click();
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onFound.mock.calls.map((c) => c[0])).toEqual(['K01', 'K04']);
     screen.close();
-    expect(t.host.querySelector('.found-panel')).toBeNull();
     expect(t.host.querySelector('.letter-inspect')).toBeNull();
+  });
+
+  it('the hint bar lists every control', () => {
+    const t = setup();
+    t.open();
+    const hint = t.host.querySelector('.li-hint')!.textContent!;
+    for (const part of ['끌기', '휠', '확대', 'Shift', 'WASD', '두 번 클릭', '↑', '↓', 'F']) expect(hint).toContain(part);
+    t.li.close();
+  });
+
+  it('digits and Enter are not inspect controls (the notebook uses them)', () => {
+    const t = setup();
+    t.open();
+    t.li.update(1 / 60);
+    const before = JSON.stringify(t.li.view);
+    for (const code of ['Digit1', 'Digit4', 'Enter', 'Backspace']) t.key(code);
+    t.li.update(1 / 60);
+    expect(JSON.stringify(t.li.view)).toBe(before);
+    t.li.close();
   });
 });

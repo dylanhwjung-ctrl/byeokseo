@@ -48,8 +48,6 @@ export const INSPECT = {
   flashSeconds: 0.7,
   /** The location's own lights while inspecting (×): the lamp's raking light dominates. */
   dimScene: 0.12,
-  /** The temporary found list's 확정 needs this many traces (Task 8's notebook replaces it). */
-  minConfirm: 4,
 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -507,7 +505,7 @@ export class LetterInspect {
 
     const hint = document.createElement('div');
     hint.className = 'li-hint';
-    hint.textContent = '끌기 돌리기 · 휠 확대 · Shift+끌기 옮기기 · ↑↓ 등잔 · F 뒤집기';
+    hint.textContent = '끌기 돌리기 · 휠 · + − 확대 · Shift+끌기 · WASD 옮기기 · 두 번 클릭 가운데로 · ↑ ↓ 등잔 · F 뒤집기';
 
     root.append(surface, reticle, lamp, hint);
     host.append(root);
@@ -625,72 +623,23 @@ export class LetterInspect {
   }
 }
 
-/** The found list beside the letter (temporary: Task 8's notebook replaces it). */
-class FoundPanel {
-  readonly el: HTMLElement;
-  private readonly list: HTMLOListElement;
-  private readonly button: HTMLButtonElement;
-  private count = 0;
-
-  constructor(onConfirm: () => void) {
-    const el = document.createElement('aside');
-    el.className = 'found-panel';
-    const title = document.createElement('p');
-    title.className = 'found-title';
-    title.textContent = '찾은 흔적';
-    this.list = document.createElement('ol');
-    this.list.className = 'found-list';
-    const note = document.createElement('p');
-    note.className = 'found-note';
-    note.textContent = `[임시] 흔적을 ${INSPECT.minConfirm}개 이상 찾으면 확정할 수 있다.`;
-    this.button = document.createElement('button');
-    this.button.type = 'button';
-    this.button.className = 'inspect-confirm';
-    this.button.textContent = '확정';
-    this.button.disabled = true;
-    this.button.addEventListener('click', () => {
-      if (!this.button.disabled) onConfirm();
-    });
-    el.append(title, this.list, note, this.button);
-    this.el = el;
-  }
-
-  add(id: MarkId): void {
-    const li = document.createElement('li');
-    li.className = 'found-item';
-    li.textContent = markDef(id).gugyeok;
-    this.list.append(li);
-    this.count++;
-    this.button.disabled = this.count < INSPECT.minConfirm;
-  }
-}
-
 export type LetterInspection = InspectionScreen & { readonly inspect: LetterInspect };
 
 /**
- * Chapter 1's inspection screen: the letter (`LetterInspect`) with the temporary found list on
- * the right. 확정 is enabled once `INSPECT.minConfirm` traces are found; it calls `onConfirm`
- * (the chapter then closes the screen).
+ * Chapter 1's inspection screen: the letter (`LetterInspect`). The notebook beside it (found
+ * traces, four slots, confirm) is the chapter's `NotebookView`; the chapter closes the screen when
+ * the notebook is confirmed, so `onConfirm` is not called from here.
  */
 export function createLetterInspection(world: World, host: HTMLElement, opts: { drawInk?: boolean } = {}): LetterInspection {
   const inspect = new LetterInspect(world, opts);
-  let panel: FoundPanel | null = null;
   return {
     inspect,
-    open(onConfirm, onFound) {
+    open(_onConfirm, onFound) {
       this.close();
-      const p = new FoundPanel(onConfirm);
-      panel = p;
-      inspect.open(host, (id) => {
-        p.add(id);
-        onFound?.(id);
-      });
-      host.append(p.el);
+      inspect.open(host, (id) => onFound?.(id));
     },
     close() {
       inspect.close();
-      panel?.el.remove();
-      panel = null;
     },
   };
 }

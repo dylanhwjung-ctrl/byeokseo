@@ -6,7 +6,7 @@ import { markDef } from '../game/inspect/letterContent';
 import { regionCenter, type MarkId } from '../game/inspect/marks';
 
 /** Stages in play order; each one plays through the ones before it. */
-export const AUTOPLAY_STAGES = ['yard', 'seated', 'pour', 'choice', 'inspect', 'returning', 'leaving', 'gate', 'ended'] as const;
+export const AUTOPLAY_STAGES = ['yard', 'seated', 'pour', 'choice', 'inspect', 'notebook', 'notebook4', 'returning', 'present', 'leaving', 'gate', 'ended'] as const;
 export type AutoplayStage = (typeof AUTOPLAY_STAGES)[number];
 
 /**
@@ -21,7 +21,10 @@ export type AutoplayStage = (typeof AUTOPLAY_STAGES)[number];
  * - pour: 정언각's line with the name tab, pouring
  * - choice: the 1-5 choices
  * - inspect: the letter inspection screen (first choice taken), whole letter at the default lamp
- * - returning: four traces looked at (K01–K04, via `focus`), then 확정: the 문갑 open, the letter put away
+ * - notebook: six traces found (via `focus` and the lamp), two copied into the notebook's slots
+ * - notebook4: a slot cleared and all four filled (K01, K04, K05, K08): 확정 enabled
+ * - returning: the notebook confirmed (a click on its button): the 문갑 open, the letter put away
+ * - present: the confirmed notebook open over the present layer (a click on the 수첩 tab)
  * - leaving: after the last line: standing, facing the gate, gate enabled
  * - gate: in front of the gate with "나가기" under the crosshair
  * - ended: the gate used (as a click on it would): the chapter-end notice
@@ -75,14 +78,46 @@ export async function runAutoplay(
       await nextUntil(() => ch1.phase === 'inspecting');
       await wait(300);
     }
-    if (reached('returning')) {
-      for (const id of ['K01', 'K02', 'K03', 'K04'] as MarkId[]) {
+    const click = (sel: string) => {
+      const b = app.querySelector<HTMLElement>(sel);
+      if (!b) throw new Error(`autoplay: no ${sel}`);
+      b.click();
+    };
+    if (reached('notebook')) {
+      const look = async (id: MarkId, zoom: number) => {
         const [u, v] = regionCenter(markDef(id));
-        letter.inspect.focus(u, v, 2);
+        letter.inspect.focus(u, v, zoom);
         await wait(250);
-      }
-      app.querySelector<HTMLElement>('.inspect-confirm')!.click();
+      };
+      await look('K01', 2);
+      await look('K02', 2);
+      await look('K04', 2.3);
+      await look('K05', 2.3);
+      await look('K07', 2);
+      letter.inspect.setLight(15);
+      await wait(250);
+      letter.inspect.setLight(55);
+      letter.inspect.focus(0.5, 0.5, 1);
+      click('[data-key="copy-K01"]');
+      click('[data-key="copy-K02"]');
+      await wait(500);
+    }
+    if (reached('notebook4')) {
+      click('[data-key="clear-1"]');
+      for (const id of ['K04', 'K05', 'K08']) click(`[data-key="copy-${id}"]`);
+      await wait(500);
+    }
+    if (reached('returning')) {
+      click('.nb-confirm');
       await wait(1300);
+    }
+    if (reached('present')) {
+      click('.nb-tab');
+      await wait(500);
+      if (target > AUTOPLAY_STAGES.indexOf('present')) {
+        click('.nb-tab');
+        await wait(300);
+      }
     }
     if (reached('leaving')) {
       await wait(2000);

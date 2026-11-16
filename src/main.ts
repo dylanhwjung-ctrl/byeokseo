@@ -10,6 +10,7 @@ import { World } from './game/engine/World';
 import { createSarangchae } from './game/locations/sarangchae';
 import { Ch1 } from './game/chapter/ch1';
 import { createLetterInspection } from './game/inspect/LetterInspect';
+import { NotebookView } from './game/notebook/NotebookView';
 
 const params = new URLSearchParams(location.search);
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -66,12 +67,15 @@ async function startChapter1(): Promise<void> {
   const world = new World();
   const loc = createSarangchae();
   const letter = createLetterInspection(world, app);
+  const notebookView = new NotebookView();
+  notebookView.mount(app);
   const ch1 = new Ch1({
     world,
     loc,
     runtime,
     bus,
     inspection: letter,
+    notebookView,
     mountDialogue: (story) => mountUI(app, story, bus),
   });
   ch1.start();
