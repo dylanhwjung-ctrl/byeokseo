@@ -34,7 +34,7 @@ import {
 import { CARD, CardScreen, instantScreen, type TransitionScreen } from '../../src/game/tableau/cardScreen';
 
 const IDS: TableauId[] = ['T1', 'T2', 'T3'];
-const ctx = (slots: (MarkId | null)[] = ['K01', 'K04', 'K05', 'K08']): TableauContext => ({ slots, identified: new Set(), drawInk: false });
+const ctx = (found: (MarkId | null)[] = ['K01', 'K04', 'K05', 'K08']): TableauContext => ({ found: found.filter((m): m is MarkId => m !== null), identified: new Set(), drawInk: false });
 const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
@@ -159,14 +159,13 @@ describe('moments: what they are', () => {
 
   it('card lines (1–2) are verbatim pieces of the 국역 of the trace that opens the moment', () => {
     const cases: [TableauId, (MarkId | null)[], MarkId][] = [
-      ['T1', ['K01', null, null, null], 'K01'],
-      ['T2', ['K04', null, null, null], 'K04'],
-      ['T2', ['K05', null, null, null], 'K05'],
-      ['T2', ['K05', 'K04', null, null], 'K04'],
-      ['T3', ['K08', null, null, null], 'K08'],
+      ['T1', ['K01'], 'K01'],
+      ['T2', ['K04'], 'K04'],
+      ['T2', ['K05', 'K04'], 'K04'],
+      ['T3', ['K08'], 'K08'],
     ];
     for (const [id, slots, mark] of cases) {
-      const c = cardFor(id, slots);
+      const c = cardFor(id);
       expect(c.mark).toBe(mark);
       expect(c.lines.length).toBeGreaterThanOrEqual(1);
       expect(c.lines.length).toBeLessThanOrEqual(2);
@@ -436,8 +435,8 @@ describe('chapter 1: opening moments from the notebook', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
       spaceUntil(() => ch1.phase === 'inspecting');
       for (const id of slots) found!(id);
-      for (const id of slots) q(`[data-key="copy-${id}"]`)!.click();
-      q('.nb-confirm')!.click();
+      q('[data-key="close"]')!.click();
+      q('[data-key="close-yes"]')!.click();
     };
     return { world, loc, ch1, view, runtime, root, q, qa, key, confirmWith, getUi: () => ui! };
   }
@@ -448,7 +447,7 @@ describe('chapter 1: opening moments from the notebook', () => {
     await t.ch1.openTableau('T1');
     expect(t.ch1.tableauOpen).toBeNull();
     t.confirmWith(['K02', 'K03', 'K06', 'K01']);
-    expect(availableTableaux(t.ch1.notebook)).toEqual(['T1']);
+    expect(availableTableaux(t.ch1.notebook.found)).toEqual(['T1']);
     t.key('KeyN');
     expect(t.qa('.nb-open')).toHaveLength(1);
     await t.ch1.openTableau('T2'); // not in the slots

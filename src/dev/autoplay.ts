@@ -204,21 +204,20 @@ async function runMoment(ctx: { app: HTMLElement; world: World; loc: Sarangchae;
     letter.inspect.setLight(15);
     await wait(250);
     letter.inspect.setLight(55);
-    const slots: MarkId[] = k07 ? ['K01', 'K04', 'K07', 'K08'] : ['K01', 'K04', 'K05', 'K08'];
-    for (const m of slots) click(`[data-key="copy-${m}"]`);
-    click('.nb-confirm');
+    void k07; // K07 is always looked at above: the date shows once it is found
+    click('[data-key="close"]');
+    click('[data-key="close-yes"]');
     // The letter goes back into the 문갑 and the door closes again.
     await wait(4200);
     const before = world.fp.snapshot();
     if (view !== 'before') {
       click('.nb-tab');
       await wait(300);
-      const slot = ch1.notebook.slots.findIndex((m) => m !== null && markDef(m).tableau === id);
-      click(`[data-key="open-${slot}"]`);
+      click(`[data-key="open-${id}"]`);
       const lines = () => app.querySelectorAll('.tableau-line').length;
       if (view === 'card') {
         await until(() => ch1.tableauOpen !== null && lines() > 0, 'the card');
-        const want = (await import('../game/tableau/tableau')).cardFor(id, ch1.notebook.slots).lines.length;
+        const want = (await import('../game/tableau/tableau')).cardFor(id).lines.length;
         await until(() => lines() >= want, 'all card lines');
         await wait(500);
       } else {
@@ -268,7 +267,7 @@ type Ctx = { app: HTMLElement; world: World; loc: Sarangchae; ch1: Ch1; letter: 
  */
 async function runSaveStages(stage: string, ctx: Ctx): Promise<void> {
   const { app, world, loc, ch1, letter } = ctx;
-  const params = new URLSearchParams(location.search);
+  // (no params: the full stage looks at every trace and closes the original)
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const until = async (done: () => boolean, what: string, tries = 400) => {
     for (let i = 0; !done(); i++) {
@@ -304,7 +303,7 @@ async function runSaveStages(stage: string, ctx: Ctx): Promise<void> {
   };
   const report = (extra: string) => {
     const nb = ch1.notebook;
-    document.body.dataset.autoplay = `${stage} phase=${ch1.phase} found=${[...ch1.foundMarks].join(',')} slots=${nb.slots.join(',')} opened=${ch1.opened.join(',')} ${extra}`.trim();
+    document.body.dataset.autoplay = `${stage} phase=${ch1.phase} found=${[...ch1.foundMarks].join(',')} answers=${JSON.stringify(nb.answers)} locked=${nb.locked.join(',')} opened=${ch1.opened.join(',')} ${extra}`.trim();
     document.title = `autoplay:${stage}`;
   };
   try {
@@ -333,33 +332,30 @@ async function runSaveStages(stage: string, ctx: Ctx): Promise<void> {
       await look('K04', 2.3);
       await look('K07', 2);
       letter.inspect.focus(0.5, 0.5, 1);
-      click('[data-key="copy-K01"]');
-      click('[data-key="copy-K04"]');
+      click('[data-key="answer-B4"]');
+      click('[data-key="option-B4-0"]');
       await wait(300);
-      sessionStorage.setItem('autoplay-before-reload', `found=${[...ch1.foundMarks].join(',')} slots=${ch1.notebook.slots.join(',')}`);
+      sessionStorage.setItem('autoplay-before-reload', `found=${[...ch1.foundMarks].join(',')} answers=${JSON.stringify(ch1.notebook.answers)}`);
       location.replace(`${location.pathname}?autoplay=resumed`);
       return;
     }
     // full
-    const slots = (params.get('slots') ?? 'K01,K04,K05,K08').split(',') as MarkId[];
     for (const [id, z] of [['K01', 2], ['K02', 2], ['K03', 2], ['K04', 2.3], ['K05', 2.3], ['K07', 2], ['K06', 3.2]] as [MarkId, number][]) await look(id, z);
     letter.inspect.setLight(15);
     await wait(250);
     letter.inspect.setLight(55);
     letter.inspect.focus(0.5, 0.5, 1);
     await wait(200);
-    for (const id of slots) click(`[data-key="copy-${id}"]`);
-    click('.nb-confirm');
+    click('[data-key="close"]');
+    click('[data-key="close-yes"]');
     await wait(4200);
     const seen: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      const id = ch1.notebook.slots[i];
-      const t = id ? markDef(id).tableau : undefined;
-      if (!t || seen.includes(t)) continue;
+    for (const t of ['T1', 'T2', 'T3'] as const) {
+      if (seen.includes(t)) continue;
       seen.push(t);
       click('.nb-tab');
       await wait(300);
-      click(`[data-key="open-${i}"]`);
+      click(`[data-key="open-${t}"]`);
       const cover = app.querySelector<HTMLElement>('.tableau-cover')!;
       await until(() => ch1.tableauOpen === t && cover.hidden === true, `into ${t}`, 800);
       await wait(500);

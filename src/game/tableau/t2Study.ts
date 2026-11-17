@@ -121,7 +121,7 @@ function letterTexture(withDate: boolean, draw: boolean): THREE.Texture {
 }
 
 export function createT2(ctx: TableauContext): TableauModule {
-  const withDate = ctx.slots.includes('K07');
+  const withDate = ctx.found.includes('K07');
   const layer = 'evidence' as const;
   const writer = momentFigure(
     { id: 'oh_gyeongsu', height: 1.64, build: 'slim', hat: 'none', robe: 'dopo', beard: true },

@@ -68,15 +68,21 @@ function setup() {
     spaceUntil(() => ch1.phase === 'inspecting');
   };
   const find = (...ids: MarkId[]) => ids.forEach((id) => found!(id));
-  const copy = (id: MarkId) => q(`[data-key="copy-${id}"]`)!.click();
-  /** The full round: four traces copied and confirmed. */
+  const pick = (blank: string, i: number) => {
+    q(`[data-key="answer-${blank}"]`)!.click();
+    q(`[data-key="option-${blank}-${i}"]`)!.click();
+  };
+  const closeOriginal = () => {
+    q('[data-key="close"]')!.click();
+    q('[data-key="close-yes"]')!.click();
+  };
+  /** The full round: traces found and the original closed. */
   const confirmed = () => {
     toInspection();
     find('K01', 'K04', 'K05', 'K08', 'K07');
-    for (const id of ['K01', 'K04', 'K05', 'K08'] as MarkId[]) copy(id);
-    q('.nb-confirm')!.click();
+    closeOriginal();
   };
-  return { world, loc, ch1, view, root, inspection, onOpenTableau, q, qa, key, spaceUntil, toInspection, find, copy, confirmed };
+  return { world, loc, ch1, view, root, inspection, onOpenTableau, q, qa, key, spaceUntil, toInspection, find, pick, closeOriginal, confirmed };
 }
 
 describe('chapter 1 notebook', () => {
@@ -85,43 +91,47 @@ describe('chapter 1 notebook', () => {
     expect(t.view.isOpen).toBe(false);
     t.toInspection();
     expect(t.view.isOpen).toBe(true);
-    expect(t.ch1.notebook).toEqual({ found: [], slots: [null, null, null, null], confirmed: false });
+    expect(t.ch1.notebook).toEqual({ found: [], answers: {}, locked: [], confirmed: false });
     t.find('K01', 'K04');
     expect(t.ch1.notebook.found).toEqual(['K01', 'K04']);
     expect([...t.ch1.foundMarks]).toEqual(['K01', 'K04']);
     expect(t.qa('.nb-found-item')).toHaveLength(2);
   });
 
-  it('copy and clear go through the chapter state; confirm closes the inspection and locks', () => {
+  it('answers go through the chapter state; three right ones lock with the ink animation', () => {
     const t = setup();
     t.toInspection();
-    t.find('K01', 'K02', 'K04', 'K07', 'K08');
-    t.copy('K01');
-    t.copy('K04');
-    expect(t.ch1.notebook.slots).toEqual(['K01', 'K04', null, null]);
-    t.q('[data-key="clear-0"]')!.click();
-    expect(t.ch1.notebook.slots).toEqual([null, 'K04', null, null]);
-    t.copy('K07');
-    t.copy('K08');
-    t.copy('K01');
-    expect(t.ch1.notebook.slots).toEqual(['K07', 'K04', 'K08', 'K01']);
-    expect(t.q('.nb-confirm')!.hasAttribute('disabled')).toBe(false);
+    t.find('K01', 'K04', 'K07', 'K08');
+    t.pick('B7', 1);
+    t.pick('B8', 1);
+    expect(t.ch1.notebook.answers).toEqual({ B7: '두 번', B8: '십이일' });
+    expect(t.ch1.notebook.locked).toEqual([]);
+    t.pick('B4', 0);
+    expect(t.ch1.notebook.locked).toEqual(['B4', 'B7', 'B8']);
+    expect(t.qa('.nb-blank.nb-locking')).toHaveLength(3);
+  });
+
+  it('closing the original (asked once) closes the inspection; answers still change afterwards', () => {
+    const t = setup();
+    t.toInspection();
     t.key('Enter');
+    expect(t.ch1.phase).toBe('inspecting');
+    t.closeOriginal();
     expect(t.ch1.phase).toBe('after_confirm');
     expect(t.inspection.close).toHaveBeenCalledTimes(1);
     expect(t.ch1.notebook.confirmed).toBe(true);
     expect(t.view.isOpen).toBe(false);
     expect(t.world.inputMode).toBe('fp');
+    t.ch1.answer('B7', '두 번');
+    expect(t.ch1.notebook.answers.B7).toBe('두 번');
   });
 
-  it('confirm does nothing with fewer than four slots', () => {
+  it('closing with nothing found goes on', () => {
     const t = setup();
     t.toInspection();
-    t.find('K01', 'K02');
-    t.copy('K01');
-    t.key('Enter');
-    expect(t.ch1.phase).toBe('inspecting');
-    expect(t.ch1.notebook.confirmed).toBe(false);
+    t.closeOriginal();
+    expect(t.ch1.phase).toBe('after_confirm');
+    expect(t.ch1.notebook.found).toEqual([]);
   });
 
   it('after confirm: N opens the read-only notebook, pauses the view, N closes and restores', () => {
@@ -180,9 +190,9 @@ describe('chapter 1 notebook', () => {
     t.confirmed();
     t.key('KeyN');
     const opens = t.qa('.nb-open');
-    expect(opens).toHaveLength(4); // K01 T1, K04 T2, K05 T2, K08 T3
+    expect(opens).toHaveLength(3); // T1 (K01), T2 (K04), T3 (K08)
     opens[0]!.click();
-    opens[3]!.click(); // the notebook is already closed; and one moment at a time
+    opens[2]!.click(); // the notebook is already closed; and one moment at a time
     for (let i = 0; i < 10; i++) await Promise.resolve();
     expect(t.onOpenTableau.mock.calls.map((c) => c[0])).toEqual(['T1']);
     expect(t.ch1.tableauOpen).toBe('T1');

@@ -8,6 +8,7 @@ import { createSarangchae, type Sarangchae } from './locations/sarangchae';
 import { Ch1, type Ch1Save } from './chapter/ch1';
 import { mountEnding } from './chapter/ending';
 import { ControlsHint } from './chapter/controlsHint';
+import { ObjectiveLine } from './chapter/objective';
 import { createLetterInspection, type LetterInspection } from './inspect/LetterInspect';
 import { NotebookView } from './notebook/NotebookView';
 import { CardScreen } from './tableau/cardScreen';
@@ -85,6 +86,7 @@ function build(app: HTMLElement, opts: BootOptions, reload: () => void, saved: C
   notebookView.mount(app);
   const card = new CardScreen(app);
   const hint = new ControlsHint(app);
+  const objective = new ObjectiveLine(app);
   /** Leaves the save behind: clear it and reload from the yard. */
   const restart = () => {
     ch1.freeze();
@@ -100,6 +102,7 @@ function build(app: HTMLElement, opts: BootOptions, reload: () => void, saved: C
     notebookView,
     tableauScreen: card,
     controlsHint: hint,
+    objective,
     drawInk: opts.drawInk,
     persist: (s) => saveGame({ v: 1, storyId: STORY_ID, ch1: s }),
     onEnded: (summary) => mountEnding(app, summary, restart),
@@ -120,6 +123,7 @@ function build(app: HTMLElement, opts: BootOptions, reload: () => void, saved: C
     notebookView.dispose();
     card.dispose();
     hint.dispose();
+    objective.dispose();
     world.dispose();
   };
   try {

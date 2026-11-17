@@ -43,7 +43,8 @@ describe('letter content', () => {
     expect([...rows.keys()]).toEqual(['K01', 'K02', 'K03', 'K04', 'K05', 'K06', 'K07', 'K08']);
     for (const m of LETTER_MARKS) {
       const row = rows.get(m.id)!;
-      expect(m.gugyeok).toBe(row.gugyeok);
+      // The observations (K05 · K06 · K08) say only what is seen in the game (1장_수첩재설계 3.4); the rest is the 국역.
+      if (m.hanmun !== null) expect(m.gugyeok).toBe(row.gugyeok);
       expect(m.hanmun).toBe(row.hanmun);
       expect(m.place).toBe(row.place);
     }
@@ -55,9 +56,9 @@ describe('letter content', () => {
     expect(markDef('K08').region).toBe('whole');
   });
 
-  it('scenes: K01 → T1, K04 · K05 → T2, K08 → T3', () => {
+  it('scenes: K01 → T1, K04 → T2, K08 → T3 (K05 cannot be found without K04)', () => {
     const t = Object.fromEntries(LETTER_MARKS.filter((m) => m.tableau).map((m) => [m.id, m.tableau]));
-    expect(t).toEqual({ K01: 'T1', K04: 'T2', K05: 'T2', K08: 'T3' });
+    expect(t).toEqual({ K01: 'T1', K04: 'T2', K08: 'T3' });
   });
 });
 

@@ -1,7 +1,7 @@
 import type { Ch1Phase } from './ch1';
 
 /** The one line of controls at the bottom of the present layer. */
-export const CONTROLS_HINT_TEXT = 'WASD 걷기 · 마우스/화살표 보기 · 클릭 조사 · N 수첩(확정 후)';
+export const CONTROLS_HINT_TEXT = 'WASD 걷기 · 마우스/화살표 보기 · 클릭 조사 · N 수첩(원본을 덮은 뒤)';
 
 /** shown: full; faded: dimmer (the player has sat once and knows it); hidden: gone. */
 export type ControlsHintState = 'shown' | 'faded' | 'hidden';

@@ -34,8 +34,8 @@ export const TABLEAU = {
 
 /** What the chapter knows when a moment opens. */
 export interface TableauContext {
-  /** The notebook's slots (what was copied decides what the moment shows: K07 → the date). */
-  slots: readonly (MarkId | null)[];
+  /** The traces found on the original (what was found decides what the moment shows: K07 → the date). */
+  found: readonly MarkId[];
   /** Figure ids identified so far (their faces show). Chapter 1: none. */
   identified: ReadonlySet<string>;
   /** Draw the letter's ink into a canvas (false in tests without a 2D canvas). Default true. */
@@ -67,28 +67,26 @@ export interface TableauModule extends Location {
 
 /**
  * Card lines per moment: verbatim pieces of the 국역 (LETTER_MARKS) of the trace that opens it.
- * T2 quotes the margin note (K04) when it was copied, else the observation K05.
+ * T2 quotes the margin note (K04), the trace that opens it.
  */
-const CARD_LINES: Record<'T1' | 'T2a' | 'T2b' | 'T3', { mark: MarkId; lines: string[] }> = {
+const CARD_LINES: Record<TableauId, { mark: MarkId; lines: string[] }> = {
   T1: { mark: 'K01', lines: ['초열흘 양재 역로에 나갔다가 권귀의 행차가 길을 메운 것을 보았습니다.'] },
-  T2a: {
+  T2: {
     mark: 'K04',
     lines: ['네가 을사년 가을 초시에서 꺾인 뒤로 과거를 단념하고 분기만 키우니,', '이따위 망발을 종이에 남기면 네 몸과 집안이 함께 멸할 줄 모르느냐.'],
   },
-  T2b: { mark: 'K05', lines: ['먹줄과 여백의 글씨는 같은 먹, 같은 둥근 필치다.', '지운 사람과 꾸짖은 사람이 같다.'] },
-  T3: { mark: 'K08', lines: ['접힌 자국이 두 벌이다. 접음새가 서로 다르다.', '이 종이는 두 번 접혀 건네졌다.'] },
+  T3: { mark: 'K08', lines: ['접힌 자국이 두 벌이다. 접음새가 서로 다르다.'] },
 };
 
-/** The card for a moment, given the notebook's slots: lines and the trace they quote. */
-export function cardFor(id: TableauId, slots: readonly (MarkId | null)[]): { mark: MarkId; lines: string[] } {
-  const key = id === 'T2' ? (slots.includes('K04') ? 'T2a' : 'T2b') : id;
-  const c = CARD_LINES[key];
+/** The card for a moment: lines and the trace they quote. */
+export function cardFor(id: TableauId): { mark: MarkId; lines: string[] } {
+  const c = CARD_LINES[id];
   return { mark: c.mark, lines: [...c.lines] };
 }
 
-/** The date caption: T2 with K07 in the slots shows K07's 국역 ('구월 십이일'); otherwise none. */
-export function dateFor(id: TableauId, slots: readonly (MarkId | null)[]): string | null {
-  if (id !== 'T2' || !slots.includes('K07')) return null;
+/** The date caption: T2 with K07 found shows K07's 국역 ('구월 십이일'); otherwise none. */
+export function dateFor(id: TableauId, found: readonly MarkId[]): string | null {
+  if (id !== 'T2' || !found.includes('K07')) return null;
   return markDef('K07').gugyeok.replace(/[.\s]+$/, '');
 }
 
@@ -287,12 +285,12 @@ export function tableauShell(parts: {
   figures: TableauFigure[];
   build(scene: THREE.Scene): void;
 }): TableauModule {
-  const card = cardFor(parts.id, parts.ctx.slots);
+  const card = cardFor(parts.id);
   const t: TableauModule = {
     id: parts.id,
     layer: parts.layer,
     card: card.lines,
-    date: dateFor(parts.id, parts.ctx.slots),
+    date: dateFor(parts.id, parts.ctx.found),
     bounds: parts.bounds,
     colliders: [...boundsColliders(parts.bounds), ...(parts.colliders ?? [])],
     spawn: { pos: parts.spawn.pos, yaw: parts.spawn.yaw },

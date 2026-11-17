@@ -81,15 +81,14 @@ export const LETTER_MARKS: readonly MarkDef[] = [
     place: '먹줄 (관찰)',
     region: LETTER_REGIONS.K05,
     hanmun: null,
-    gugyeok: '먹줄과 여백의 글씨는 같은 먹, 같은 둥근 필치다. 지운 사람과 꾸짖은 사람이 같다.',
-    tableau: 'T2',
+    gugyeok: '먹줄은 먹빛이 옅고 끝이 둥글게 멎었다. 여백 글씨는 먹빛이 옅고 획 끝이 둥글다.',
   },
   {
     id: 'K06',
     place: '본문 필세 (관찰)',
     region: LETTER_REGIONS.K06,
     hanmun: null,
-    gugyeok: '본문은 끝획을 날카롭게 치켜올리는 젊은 손이다.',
+    gugyeok: '본문 글씨는 먹빛이 짙고 끝획을 날카롭게 치켜올렸다.',
   },
   {
     id: 'K07',
@@ -103,7 +102,7 @@ export const LETTER_MARKS: readonly MarkDef[] = [
     place: '종이 (관찰, 빛에 비춰 보면 보임)',
     region: 'whole',
     hanmun: null,
-    gugyeok: '접힌 자국이 두 벌이다. 접음새가 서로 다르다. 이 종이는 두 번 접혀 건네졌다.',
+    gugyeok: '접힌 자국이 두 벌이다. 접음새가 서로 다르다.',
     tableau: 'T3',
   },
 ];

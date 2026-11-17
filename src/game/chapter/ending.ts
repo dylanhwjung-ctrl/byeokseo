@@ -1,6 +1,6 @@
-import { markDef } from '../inspect/letterContent';
-import type { MarkId } from '../inspect/marks';
-import type { TableauId } from '../notebook/notebook';
+import { LEDGER_BLANKS } from '../notebook/ledgerContent';
+import { isOpen, lockProgress, type NotebookState, type TableauId } from '../notebook/notebook';
+import { CH1_TEXT } from './ch1Text';
 
 /** The moments' names on the chapter-end screen (기술설계_v2 · 개발계획_v2 headings). */
 export const TABLEAU_NAMES: Record<TableauId, string> = {
@@ -9,15 +9,16 @@ export const TABLEAU_NAMES: Record<TableauId, string> = {
   T3: '편지를 접는 두 순간',
 };
 
-/** What the chapter-end screen shows: the notebook's four slots and the moments opened. */
+/** What the chapter-end screen shows: the notebook (its blanks) and the moments opened. */
 export interface Ch1Summary {
-  slots: (MarkId | null)[];
+  notebook: NotebookState;
   opened: TableauId[];
 }
 
 /**
- * The 1장 끝 screen (one-bit: ink ground, paper text): "1장 끝" large, the four slots of the
- * notebook (each trace's 국역 on one line), the moments that were opened, and a small "처음부터"
+ * The 1장 끝 screen (one-bit: ink ground, paper text): "1장 끝" large, the blanks of the
+ * notebook open in chapter 1 with the answers picked (locked ones bold; unlocked answers are not
+ * marked right or wrong), `굳은 칸 n / 6`, the moments that were opened, and a small "처음부터"
  * that calls `onRestart` (the caller clears the save and reloads). Replaces any earlier one.
  */
 export function mountEnding(host: HTMLElement, summary: Ch1Summary, onRestart: () => void): HTMLElement {
@@ -37,13 +38,18 @@ export function mountEnding(host: HTMLElement, summary: Ch1Summary, onRestart: (
 
   const slots = el('ol', 'ending-slots');
   slots.setAttribute('aria-label', '수첩');
-  for (const id of summary.slots) {
-    const text = id ? markDef(id).gugyeok : '—';
+  const nb = summary.notebook;
+  for (const b of LEDGER_BLANKS.filter((d) => isOpen(d))) {
+    const answer = nb.answers[b.id];
+    const text = `${b.num} ${b.sentence} ${answer ?? '—'}`;
     const li = el('li', 'ending-slot', text);
     li.title = text;
-    if (id) li.dataset.mark = id;
+    li.dataset.blank = b.id;
+    if (nb.locked.includes(b.id)) li.classList.add('locked');
     slots.append(li);
   }
+  const prog = lockProgress(nb);
+  const count = el('p', 'ending-count', CH1_TEXT.lockedCount(prog.locked, prog.total));
 
   const moments = el('p', 'ending-moments');
   const names = summary.opened.map((t) => TABLEAU_NAMES[t]);
@@ -53,7 +59,7 @@ export function mountEnding(host: HTMLElement, summary: Ch1Summary, onRestart: (
   restart.type = 'button';
   restart.addEventListener('click', () => onRestart());
 
-  root.append(title, slots, moments, restart);
+  root.append(title, slots, count, moments, restart);
   host.append(root);
   return root;
 }

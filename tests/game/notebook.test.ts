@@ -2,96 +2,120 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  NOTEBOOK_SLOTS,
   availableTableaux,
-  canConfirm,
   confirm,
-  copyToSlot,
   emptyNotebook,
-  removeFromSlot,
+  evidenceFor,
+  isLedgerShape,
+  lockProgress,
+  newlyLocked,
+  withAnswer,
   withFound,
   type NotebookState,
 } from '../../src/game/notebook/notebook';
+import { LEDGER_BLANKS, blankDef, type BlankId } from '../../src/game/notebook/ledgerContent';
 import { NotebookView, NOTEBOOK_QUESTIONS } from '../../src/game/notebook/NotebookView';
 import { LETTER_MARKS } from '../../src/game/inspect/letterContent';
 import type { MarkId } from '../../src/game/inspect/marks';
 
 const ALL: MarkId[] = ['K01', 'K02', 'K03', 'K04', 'K05', 'K06', 'K07', 'K08'];
-const state = (slots: (MarkId | null)[], confirmed = false): NotebookState => ({ found: [...ALL], slots, confirmed });
-const filled = (...ids: MarkId[]) => state(ids);
-
-describe('notebook state', () => {
-  it('starts empty with four slots', () => {
-    const s = emptyNotebook();
-    expect(NOTEBOOK_SLOTS).toBe(4);
-    expect(s).toEqual({ found: [], slots: [null, null, null, null], confirmed: false });
-  });
-
-  it('copies to the first empty slot, and does nothing when full', () => {
-    let s = state([null, null, null, null]);
-    s = copyToSlot(s, 'K04');
-    s = copyToSlot(s, 'K01');
-    expect(s.slots).toEqual(['K04', 'K01', null, null]);
-    s = removeFromSlot(s, 0);
-    expect(s.slots).toEqual([null, 'K01', null, null]);
-    expect(copyToSlot(s, 'K02').slots).toEqual(['K02', 'K01', null, null]);
-    const full = filled('K01', 'K02', 'K03', 'K04');
-    expect(copyToSlot(full, 'K05')).toEqual(full);
-  });
-
-  it('same mark cannot occupy two slots', () => {
-    const s = copyToSlot(copyToSlot(state([null, null, null, null]), 'K01'), 'K01');
-    expect(s.slots).toEqual(['K01', null, null, null]);
-  });
-
-  it('copy ignores a trace that was not found', () => {
-    const s: NotebookState = { found: ['K01'], slots: [null, null, null, null], confirmed: false };
-    expect(copyToSlot(s, 'K02')).toBe(s);
-  });
-
-  it('does not mutate its input', () => {
-    const s = state([null, null, null, null]);
-    const t = copyToSlot(s, 'K01');
-    expect(s.slots).toEqual([null, null, null, null]);
-    expect(t).not.toBe(s);
-  });
-
-  it('cannot confirm with fewer than 4', () => {
-    expect(canConfirm(filled('K01', 'K02', 'K03'))).toBe(false);
-    expect(canConfirm(state([null, null, null, null]))).toBe(false);
-    const three = state(['K01', null, 'K02', 'K03']);
-    expect(confirm(three)).toEqual(three);
-    expect(canConfirm(filled('K01', 'K02', 'K03', 'K04'))).toBe(true);
-  });
-
-  it('confirm locks: copy, remove and a second confirm change nothing', () => {
-    const s = confirm(filled('K01', 'K02', 'K03', 'K04'));
-    expect(s.confirmed).toBe(true);
-    expect(canConfirm(s)).toBe(false);
-    expect(removeFromSlot(s, 0)).toEqual(s);
-    expect(copyToSlot(s, 'K05')).toEqual(s);
-    expect(confirm(s)).toEqual(s);
-    expect(withFound(s, 'K06')).toEqual(s);
-  });
-
-  it('withFound appends once, in order', () => {
-    let s = emptyNotebook();
-    s = withFound(s, 'K03');
-    s = withFound(s, 'K01');
-    s = withFound(s, 'K03');
-    expect(s.found).toEqual(['K03', 'K01']);
-  });
-
-  it('availableTableaux follows the slots', () => {
-    expect(availableTableaux(filled('K01', 'K05', 'K02', 'K03'))).toEqual(['T1', 'T2']);
-    expect(availableTableaux(filled('K04', 'K08', 'K07', 'K02'))).toEqual(['T2', 'T3']);
-    expect(availableTableaux(filled('K02', 'K03', 'K06', 'K07'))).toEqual([]);
-    expect(availableTableaux(state(['K08', null, 'K01', 'K04']))).toEqual(['T1', 'T2', 'T3']);
-  });
-});
+const right = (id: BlankId) => blankDef(id).answer!;
+const wrong = (id: BlankId) => blankDef(id).options.find((o) => o !== blankDef(id).answer)!;
+const answerAll = (s: NotebookState, ids: BlankId[], pick = right) => ids.reduce((acc, id) => withAnswer(acc, id, pick(id)), s);
 
 afterEach(() => {
   document.body.replaceChildren();
+});
+
+describe('ledger (notebook state)', () => {
+  it('starts empty', () => {
+    expect(emptyNotebook()).toEqual({ found: [], answers: {}, locked: [], confirmed: false });
+  });
+
+  it('three correct lock together; two do not', () => {
+    const two = answerAll(emptyNotebook(), ['B1', 'B2']);
+    expect(two.locked).toEqual([]);
+    const three = withAnswer(withAnswer(two, 'B3', wrong('B3')), 'B3', right('B3'));
+    expect(three.locked).toEqual(['B1', 'B2', 'B3']);
+    expect(newlyLocked(two, three)).toEqual(['B1', 'B2', 'B3']);
+  });
+
+  it('a batch locks in number order', () => {
+    let s = answerAll(emptyNotebook(), ['B8', 'B7']);
+    expect(s.locked).toEqual([]);
+    s = withAnswer(s, 'B4', right('B4'));
+    expect(s.locked).toEqual(['B4', 'B7', 'B8']);
+    s = answerAll(s, ['B1', 'B2']);
+    expect(s.locked).toEqual(['B4', 'B7', 'B8']);
+    s = withAnswer(s, 'B3', right('B3'));
+    expect(s.locked).toEqual(['B4', 'B7', 'B8', 'B1', 'B2', 'B3']);
+  });
+
+  it('more than three correct at once lock the first three by number', () => {
+    const s: NotebookState = { found: [], answers: { B1: right('B1'), B2: right('B2'), B3: right('B3'), B4: right('B4') }, locked: [], confirmed: false };
+    expect(withAnswer(s, 'B8', wrong('B8')).locked).toEqual(['B1', 'B2', 'B3']);
+  });
+
+  it('wrong answers never lock and give nothing away', () => {
+    const s = answerAll(emptyNotebook(), ['B1', 'B2', 'B3', 'B4', 'B7', 'B8'], wrong);
+    expect(s.locked).toEqual([]);
+  });
+
+  it('a locked blank cannot change; bad options and later-chapter blanks are ignored', () => {
+    const s = answerAll(emptyNotebook(), ['B1', 'B2', 'B3']);
+    expect(withAnswer(s, 'B1', wrong('B1'))).toBe(s);
+    expect(withAnswer(s, 'B1', null)).toBe(s);
+    expect(withAnswer(s, 'B4', '없는 보기')).toBe(s);
+    for (const id of ['B5', 'B6', 'B9'] as BlankId[]) expect(withAnswer(s, id, '아무 말')).toBe(s);
+  });
+
+  it('clearing an answer removes it', () => {
+    const s = withAnswer(emptyNotebook(), 'B7', '한 번');
+    expect(withAnswer(s, 'B7', null).answers).toEqual({});
+  });
+
+  it('after the original is closed: no more traces, answers still change', () => {
+    const s = confirm(withFound(emptyNotebook(), 'K01'));
+    expect(withFound(s, 'K02')).toBe(s);
+    expect(withAnswer(s, 'B7', '두 번').answers.B7).toBe('두 번');
+  });
+
+  it('progress counts the six blanks open in chapter 1', () => {
+    expect(lockProgress(emptyNotebook())).toEqual({ locked: 0, total: 6 });
+    expect(lockProgress(answerAll(emptyNotebook(), ['B1', 'B2', 'B3']))).toEqual({ locked: 3, total: 6 });
+  });
+
+  it('evidence keeps found order; moments follow found traces (T2 by K04 only)', () => {
+    expect(evidenceFor(blankDef('B1'), ['K06', 'K01', 'K04'])).toEqual(['K06', 'K04']);
+    expect(availableTableaux(['K08', 'K01'])).toEqual(['T1', 'T3']);
+    expect(availableTableaux(['K04'])).toEqual(['T2']);
+    expect(availableTableaux(['K05', 'K02', 'K03', 'K06', 'K07'])).toEqual([]);
+  });
+
+  it('save shape: locks only on right answers, options only from the blank', () => {
+    expect(isLedgerShape({ B1: right('B1') }, [])).toBe(true);
+    expect(isLedgerShape({ B1: wrong('B1') }, ['B1'])).toBe(false);
+    expect(isLedgerShape({ B1: '없는 보기' }, [])).toBe(false);
+    expect(isLedgerShape({ B5: '아무 말' }, [])).toBe(false);
+    expect(isLedgerShape({}, ['B1', 'B1'])).toBe(false);
+  });
+
+  it('the blanks keep the spec: six open with an answer among three options, ④ and ⑧ share their options', () => {
+    const open = LEDGER_BLANKS.filter((b) => b.opensIn === 1);
+    expect(open.map((b) => b.id)).toEqual(['B1', 'B2', 'B3', 'B4', 'B7', 'B8']);
+    for (const b of open) {
+      expect(b.options).toHaveLength(3);
+      expect(b.options).toContain(b.answer);
+    }
+    expect(blankDef('B4').options).toEqual(blankDef('B8').options);
+  });
+
+  it('trace notes say what is seen, not what it proves', () => {
+    const note = (id: MarkId) => LETTER_MARKS.find((m) => m.id === id)!.gugyeok;
+    expect(note('K05')).not.toMatch(/같/);
+    expect(note('K06')).not.toMatch(/젊/);
+    expect(note('K08')).not.toMatch(/건네/);
+  });
 });
 
 function mountView() {
@@ -99,9 +123,8 @@ function mountView() {
   document.body.replaceChildren(root);
   const view = new NotebookView();
   view.mount(root);
-  const cb = { copy: vi.fn(), remove: vi.fn(), confirm: vi.fn(), tableau: vi.fn(), toggle: vi.fn() };
-  view.onCopy(cb.copy);
-  view.onRemove(cb.remove);
+  const cb = { answer: vi.fn(), confirm: vi.fn(), tableau: vi.fn(), toggle: vi.fn() };
+  view.onAnswer(cb.answer);
   view.onConfirm(cb.confirm);
   view.onOpenTableau(cb.tableau);
   view.onToggle(cb.toggle);
@@ -116,145 +139,120 @@ function mountView() {
 }
 const gugyeok = (id: MarkId) => LETTER_MARKS.find((m) => m.id === id)!.gugyeok;
 
-describe('NotebookView (inspection)', () => {
-  it('shows the two questions, four slots and the found list without K ids', () => {
+describe('NotebookView (the original open)', () => {
+  it('shows the two questions, nine blanks, later blanks without buttons, no K ids', () => {
     const t = mountView();
     t.view.show();
-    t.view.render({ found: ['K01', 'K04', 'K07'], slots: ['K01', null, null, null], confirmed: false });
-    expect(NOTEBOOK_QUESTIONS).toHaveLength(2);
-    expect(NOTEBOOK_QUESTIONS).toEqual(['하나. 누가 지었는가.', '둘. 몇 사람이 보았는가.']);
+    t.view.render({ ...emptyNotebook(), found: ['K01', 'K04', 'K07'] });
     const text = t.q('.notebook').textContent!;
     for (const q of NOTEBOOK_QUESTIONS) expect(text).toContain(q);
-    expect(t.qa('.nb-slot')).toHaveLength(4);
-    expect(t.qa('.nb-found-item')).toHaveLength(3);
+    expect(t.qa('.nb-blank')).toHaveLength(9);
+    expect(t.qa('.nb-blank.later')).toHaveLength(3);
+    expect(t.qa('.nb-blank.later button')).toHaveLength(0);
+    expect(t.qa('.nb-found-item').map((li) => li.textContent)).toEqual(['K01', 'K04', 'K07'].map((id) => gugyeok(id as MarkId)));
+    expect(text).toContain('찾은 흔적 3 / 8');
+    expect(text).toContain('굳은 칸 0 / 6');
     expect(text).not.toMatch(/K0\d/);
-    expect(t.qa('.nb-slot')[0]!.textContent).toContain(gugyeok('K01'));
   });
 
-  it('a trace already in a slot shows 적음 and is disabled; the others copy', () => {
+  it('no blank row shows a trace (the player connects them)', () => {
     const t = mountView();
     t.view.show();
-    t.view.render({ found: ['K01', 'K04'], slots: ['K01', null, null, null], confirmed: false });
-    const [a, b] = t.qa('.nb-found-item').map((li) => li.querySelector<HTMLButtonElement>('button')!);
-    expect(a!.disabled).toBe(true);
-    expect(a!.textContent).toBe('적음');
-    expect(b!.disabled).toBe(false);
-    expect(b!.textContent).toBe('옮겨 적기');
-    b!.click();
-    expect(t.cb.copy).toHaveBeenCalledWith('K04');
+    t.view.render({ ...emptyNotebook(), found: ALL });
+    for (const row of t.qa('.nb-blank')) for (const id of ALL) expect(row.textContent).not.toContain(gugyeok(id));
   });
 
-  it('copy buttons are disabled when all four slots are full', () => {
+  it('picking: open a blank, click an option or press its digit, or clear it', () => {
     const t = mountView();
     t.view.show();
-    t.view.render({ found: ['K01', 'K02', 'K03', 'K04', 'K05'], slots: ['K01', 'K02', 'K03', 'K04'], confirmed: false });
-    const last = t.qa('.nb-found-item')[4]!.querySelector<HTMLButtonElement>('button')!;
-    expect(last.disabled).toBe(true);
+    t.view.render(emptyNotebook());
+    t.q<HTMLButtonElement>('[data-key="answer-B7"]').click();
+    t.q<HTMLButtonElement>('[data-key="option-B7-1"]').click();
+    expect(t.cb.answer).toHaveBeenLastCalledWith('B7', '두 번');
+    t.view.render(withAnswer(emptyNotebook(), 'B7', '두 번'));
+    t.q<HTMLButtonElement>('[data-key="answer-B7"]').click();
+    t.key('Digit3');
+    expect(t.cb.answer).toHaveBeenLastCalledWith('B7', '세 번');
+    t.q<HTMLButtonElement>('[data-key="answer-B7"]').click();
+    t.q<HTMLButtonElement>('[data-key="clear-B7"]').click();
+    expect(t.cb.answer).toHaveBeenLastCalledWith('B7', null);
   });
 
-  it('지우기 on a filled slot calls onRemove(index)', () => {
+  it('locked blank ignores clicks and keys', () => {
     const t = mountView();
     t.view.show();
-    t.view.render({ found: ['K01', 'K02'], slots: [null, 'K02', null, null], confirmed: false });
-    const clears = t.qa('.nb-slot button');
-    expect(clears).toHaveLength(1);
-    clears[0]!.click();
-    expect(t.cb.remove).toHaveBeenCalledWith(1);
-  });
-
-  it('confirm is enabled only when canConfirm', () => {
-    const t = mountView();
-    t.view.show();
-    t.view.render({ found: ALL, slots: ['K01', 'K02', 'K03', null], confirmed: false });
-    expect(t.q<HTMLButtonElement>('.nb-confirm').disabled).toBe(true);
-    t.q<HTMLButtonElement>('.nb-confirm').click();
-    expect(t.cb.confirm).not.toHaveBeenCalled();
-    t.view.render({ found: ALL, slots: ['K01', 'K02', 'K03', 'K04'], confirmed: false });
-    const btn = t.q<HTMLButtonElement>('.nb-confirm');
-    expect(btn.disabled).toBe(false);
-    expect(btn.textContent).toBe('이것으로 옮겨 적는다');
-    btn.click();
-    expect(t.cb.confirm).toHaveBeenCalledTimes(1);
-  });
-
-  it('keys: 1–4 select a slot, Backspace clears it, Enter confirms when enabled', () => {
-    const t = mountView();
-    t.view.show();
-    t.view.render({ found: ALL, slots: ['K01', 'K02', 'K03', null], confirmed: false });
+    t.view.render(answerAll(emptyNotebook(), ['B1', 'B2', 'B3']));
+    const b = t.q<HTMLButtonElement>('[data-key="answer-B1"]');
+    expect(b.disabled).toBe(true);
+    expect(b.closest('.nb-blank')!.classList.contains('nb-locked')).toBe(true);
+    b.click();
     t.key('Digit2');
-    expect(t.qa('.nb-slot')[1]!.classList.contains('selected')).toBe(true);
     t.key('Backspace');
-    expect(t.cb.remove).toHaveBeenCalledWith(1);
-    t.key('Digit4'); // empty slot: Delete does nothing
-    t.key('Delete');
-    expect(t.cb.remove).toHaveBeenCalledTimes(1);
-    t.key('Enter');
+    expect(t.qa('.nb-options')).toHaveLength(0);
+    expect(t.cb.answer).not.toHaveBeenCalled();
+  });
+
+  it('playLock marks the batch for a moment', () => {
+    vi.useFakeTimers();
+    try {
+      const t = mountView();
+      t.view.show();
+      t.view.render(answerAll(emptyNotebook(), ['B1', 'B2', 'B3']));
+      t.view.playLock(['B1', 'B2', 'B3']);
+      expect(t.qa('.nb-blank.nb-locking')).toHaveLength(3);
+      vi.advanceTimersByTime(700);
+      expect(t.qa('.nb-blank.nb-locking')).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closing the original asks once; 더 본다 cancels; nothing found is allowed', () => {
+    const t = mountView();
+    t.view.show();
+    t.view.render(emptyNotebook());
+    t.q<HTMLButtonElement>('[data-key="close"]').click();
+    expect(t.q('.nb-ask-text').textContent).toContain('찾은 흔적 0 / 8');
+    t.q<HTMLButtonElement>('[data-key="close-no"]').click();
     expect(t.cb.confirm).not.toHaveBeenCalled();
-    t.view.render({ found: ALL, slots: ['K01', 'K02', 'K03', 'K04'], confirmed: false });
-    t.key('Enter');
+    t.q<HTMLButtonElement>('[data-key="close"]').click();
+    t.q<HTMLButtonElement>('[data-key="close-yes"]').click();
     expect(t.cb.confirm).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores keys typed in a field, and keys while hidden', () => {
-    const t = mountView();
-    t.view.render({ found: ALL, slots: ['K01', 'K02', 'K03', 'K04'], confirmed: false });
-    t.key('Enter'); // hidden
-    expect(t.cb.confirm).not.toHaveBeenCalled();
-    t.view.show();
-    const input = document.createElement('input');
-    document.body.append(input);
-    t.key('Enter', input);
-    expect(t.cb.confirm).not.toHaveBeenCalled();
-  });
-
-  it('Enter on a focused button is the button’s own (no double confirm)', () => {
+  it('Enter on the sheet (not a button) does not close the original', () => {
     const t = mountView();
     t.view.show();
-    t.view.render({ found: ALL, slots: ['K01', 'K02', 'K03', 'K04'], confirmed: false });
-    t.key('Enter', t.q('.nb-confirm'));
+    t.view.render(emptyNotebook());
+    t.key('Enter', document.body);
     expect(t.cb.confirm).not.toHaveBeenCalled();
   });
 });
 
-describe('NotebookView (after confirm)', () => {
-  const done = (slots: (MarkId | null)[]): NotebookState => ({ found: ALL, slots, confirmed: true });
+describe('NotebookView (after the original is closed)', () => {
+  const done = (found: MarkId[]): NotebookState => ({ ...emptyNotebook(), found, confirmed: true });
 
-  it('is read-only: no copy, clear or confirm controls', () => {
-    const t = mountView();
-    t.view.show();
-    t.view.render(done(['K01', 'K04', 'K05', 'K08']));
-    expect(t.qa('.nb-found-item')).toHaveLength(0);
-    expect(t.q('.nb-confirm')).toBeNull();
-    expect(t.qa('.nb-slot button.nb-clear')).toHaveLength(0);
-  });
-
-  it('장면 열기 only beside traces that hold a scene, calling onOpenTableau', () => {
+  it('no close button; blanks still answerable; 장면 열기 for the moments the found traces open', () => {
     const t = mountView();
     t.view.show();
     t.view.render(done(['K01', 'K02', 'K05', 'K08']));
-    const slots = t.qa('.nb-slot');
-    const open = slots.map((s) => s.querySelector<HTMLButtonElement>('.nb-open'));
-    expect(open[0]).not.toBeNull();
-    expect(open[1]).toBeNull();
-    expect(open[2]).not.toBeNull();
-    expect(open[3]).not.toBeNull();
-    expect(open[0]!.textContent).toBe('장면 열기');
+    expect(t.q('[data-key="close"]')).toBeNull();
+    expect(t.q<HTMLButtonElement>('[data-key="answer-B7"]').disabled).toBe(false);
+    const open = t.qa('.nb-open');
+    expect(open.map((b) => b.dataset.key)).toEqual(['open-T1', 'open-T3']);
     open[0]!.click();
-    open[2]!.click();
-    open[3]!.click();
-    expect(t.cb.tableau.mock.calls.map((c) => c[0])).toEqual(['T1', 'T2', 'T3']);
+    open[1]!.click();
+    expect(t.cb.tableau.mock.calls.map((c) => c[0])).toEqual(['T1', 'T3']);
   });
 
-  it('keys do not edit a confirmed notebook; Esc and N ask to close it', () => {
+  it('Esc and N ask to close it', () => {
     const t = mountView();
     t.view.show();
-    t.view.render(done(['K01', 'K04', 'K05', 'K08']));
-    t.key('Backspace');
-    t.key('Enter');
-    expect(t.cb.remove).not.toHaveBeenCalled();
-    expect(t.cb.confirm).not.toHaveBeenCalled();
+    t.view.render(done(ALL));
+    t.view.setTabEnabled(true);
     t.key('Escape');
-    expect(t.cb.toggle).toHaveBeenCalledTimes(1);
+    t.key('KeyN');
+    expect(t.cb.toggle).toHaveBeenCalledTimes(2);
   });
 
   it('the 수첩 tab shows only when enabled, and toggles; N toggles when enabled', () => {
@@ -274,7 +272,7 @@ describe('NotebookView (after confirm)', () => {
   it('while open it swallows Enter, Space and digits so the dialogue does not advance', () => {
     const t = mountView();
     t.view.show();
-    t.view.render(done(['K01', 'K04', 'K05', 'K08']));
+    t.view.render(done(ALL));
     const behind = vi.fn();
     document.addEventListener('keydown', behind);
     t.key('Enter', document.body);

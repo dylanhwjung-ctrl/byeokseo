@@ -162,7 +162,7 @@ describe('boot: save, reload, reset', () => {
       storyId: STORY_ID,
       ch1: {
         phase: 'ended',
-        notebook: { found: ['K01', 'K02', 'K05', 'K08'], slots: ['K01', 'K02', 'K05', 'K08'], confirmed: true },
+        notebook: { found: ['K01', 'K02', 'K05', 'K08'], answers: {}, locked: [], confirmed: true },
         foundMarks: ['K01', 'K02', 'K05', 'K08'],
         story,
         held: null,
@@ -174,7 +174,7 @@ describe('boot: save, reload, reset', () => {
     expect(a.b.ch1.phase).toBe('ended');
     const ending = a.q('.ending')!;
     expect(ending.querySelector('.ending-title')!.textContent).toBe('1장 끝');
-    expect(ending.querySelectorAll('.ending-slot')).toHaveLength(4);
+    expect(ending.querySelectorAll('.ending-slot')).toHaveLength(6);
     expect(ending.querySelector('.ending-names')!.textContent).toBe('양재 역로 · 편지를 접는 두 순간');
     await flush();
     expect(loadGame(STORY_ID)?.ch1.phase).toBe('ended');
@@ -192,7 +192,7 @@ describe('boot: save, reload, reset', () => {
     storyId,
     ch1: {
       phase: 'ended' as const,
-      notebook: { found: ['K01', 'K02', 'K05', 'K08'] as MarkId[], slots: ['K01', 'K02', 'K05', 'K08'] as MarkId[], confirmed: true },
+      notebook: { found: ['K01', 'K02', 'K05', 'K08'] as MarkId[], answers: {}, locked: [], confirmed: true },
       foundMarks: ['K01', 'K02', 'K05', 'K08'] as MarkId[],
       story: new StoryRuntime(storyJson, new EventBus<StoryEvent>()).save(),
       held: null,
@@ -227,7 +227,7 @@ describe('boot: save, reload, reset', () => {
     expect(loadGame(STORY_ID)?.ch1.phase).toBe('arrive');
     // It plays.
     a.b.loc.cushion.onUse();
-    expect(a.q('.dialogue-text')!.textContent).toContain('식기 전에 들게');
+    expect(a.q('.dialogue-text')!.textContent).toContain('식기 전에 마시게');
   });
 
   it('a story error during play (e.g. a stale ink path) shows the notice instead of failing silently', () => {
@@ -254,6 +254,6 @@ describe('boot: save, reload, reset', () => {
     const a = boot('?debug=1');
     a.b.loc.cushion.onUse();
     expect(a.q('.dialogue-text')!.textContent).not.toContain('[시스템]');
-    expect(a.q('.dialogue-text')!.textContent).toContain('식기 전에 들게');
+    expect(a.q('.dialogue-text')!.textContent).toContain('식기 전에 마시게');
   });
 });

@@ -9,7 +9,6 @@ import { World } from '../../src/game/engine/World';
 import { createSarangchae } from '../../src/game/locations/sarangchae';
 import { Ch1, type Ch1Phase } from '../../src/game/chapter/ch1';
 import { mountEnding, type Ch1Summary } from '../../src/game/chapter/ending';
-import { markDef } from '../../src/game/inspect/letterContent';
 import type { MarkId } from '../../src/game/inspect/marks';
 import { compileInkFile } from '../../scripts/compile-ink';
 
@@ -59,12 +58,9 @@ function setup(story: object = storyJson) {
     }
   };
   const click = () => (world as unknown as { onClick(): void }).onClick();
-  /** Fills the notebook's four slots (the structural lock) and confirms. */
+  /** Finds four traces and closes the original. */
   const confirmInspection = () => {
-    for (const id of ['K01', 'K04', 'K05', 'K08'] as MarkId[]) {
-      found!(id);
-      ch1.copyTrace(id);
-    }
+    for (const id of ['K01', 'K04', 'K05', 'K08'] as MarkId[]) found!(id);
     confirm!();
   };
   const confirmBare = () => confirm!();
@@ -122,7 +118,7 @@ describe('chapter 1 flow', () => {
     expect(t.ch1.phase).toBe('seated_dialogue');
     expect(t.world.fp.mode).toBe('seated');
     expect(t.q('.dialogue-box')!.hidden).toBe(false);
-    expect(t.q('.dialogue-text')!.textContent).toContain('식기 전에 들게');
+    expect(t.q('.dialogue-text')!.textContent).toContain('식기 전에 마시게');
 
     t.spaceUntil(() => t.q('.choice') !== null);
     t.key('1');
@@ -333,24 +329,14 @@ describe('chapter 1 flow', () => {
     expect([...t.ch1.foundMarks]).toEqual(['K03', 'K08', 'K01', 'K04', 'K05']);
   });
 
-  it('confirm is refused unless the notebook can be locked (four slots filled)', () => {
+  it('the original closes whenever the player says so, even with nothing found', () => {
     const t = setup();
     toInspection(t);
-    for (const id of ['K01', 'K04'] as MarkId[]) {
-      t.findMark(id);
-      t.ch1.copyTrace(id);
-    }
-    t.confirmBare();
-    expect(t.ch1.phase).toBe('inspecting');
-    expect(t.ch1.notebook.confirmed).toBe(false);
-    expect(t.inspection.close).not.toHaveBeenCalled();
-    for (const id of ['K05', 'K08'] as MarkId[]) {
-      t.findMark(id);
-      t.ch1.copyTrace(id);
-    }
     t.confirmBare();
     expect(t.ch1.phase).toBe('after_confirm');
     expect(t.ch1.notebook.confirmed).toBe(true);
+    t.confirmBare();
+    expect(t.inspection.close).toHaveBeenCalledTimes(1);
   });
 
   it('exit gate only after confirm: disabled and inert until the last line has been read', () => {
@@ -383,33 +369,38 @@ describe('chapter 1 flow', () => {
     expect(t.acts().at(-1)!.name).toBe('return_letter');
     t.spaceUntil(() => t.ch1.phase === 'leaving');
     expect(t.acts().slice(-2).map((a) => a.name)).toEqual(['return_letter', 'enable_exit']);
-    expect(t.lines().at(-1)!.text).toContain('내 눈을 믿고 찾았다');
+    expect(t.lines().at(-1)!.text).toContain('내 눈을 믿고 맡겼다');
     await t.ch1.openTableau('T3');
     for (let i = 0; i < 10; i++) await Promise.resolve();
     await t.ch1.leaveTableau();
     t.loc.exitGate.onUse();
-    expect(t.onEnded).toHaveBeenCalledWith({ slots: ['K01', 'K04', 'K05', 'K08'], opened: ['T3'] });
+    expect(t.onEnded).toHaveBeenCalledWith({ notebook: { found: ['K01', 'K04', 'K05', 'K08'], answers: {}, locked: [], confirmed: true }, opened: ['T3'] });
     expect(t.events.some((e) => e.type === 'end')).toBe(false);
     expect(t.world.inputMode).toBe('inspect');
   });
 
-  it('the chapter-end screen: 1장 끝, the four slots (국역, one line each), the moments opened, 처음부터', () => {
+  it('the chapter-end screen: 1장 끝, the six blanks with the answers picked (locked bold), 굳은 칸, the moments opened, 처음부터', () => {
     const host = document.createElement('div');
     document.body.replaceChildren(host);
     const restart = vi.fn();
-    mountEnding(host, { slots: ['K01', 'K04', 'K05', 'K08'], opened: ['T1', 'T2'] }, restart);
+    const notebook = { found: ['K01'] as MarkId[], answers: { B1: '젊은 사람', B2: '여백에 꾸짖은 사람', B3: '본문을 쓴 사람', B7: '한 번' }, locked: ['B1', 'B2', 'B3'] as const, confirmed: true };
+    mountEnding(host, { notebook: { ...notebook, locked: [...notebook.locked] }, opened: ['T1', 'T2'] }, restart);
     expect(host.querySelector('.ending-title')!.textContent).toBe('1장 끝');
-    const slots = [...host.querySelectorAll<HTMLElement>('.ending-slot')];
-    expect(slots.map((li) => li.textContent)).toEqual(['K01', 'K04', 'K05', 'K08'].map((id) => markDef(id as MarkId).gugyeok));
+    const rows = [...host.querySelectorAll<HTMLElement>('.ending-slot')];
+    expect(rows).toHaveLength(6);
+    expect(rows.filter((r) => r.classList.contains('locked')).map((r) => r.dataset.blank)).toEqual(['B1', 'B2', 'B3']);
+    expect(rows.find((r) => r.dataset.blank === 'B7')!.textContent).toContain('한 번');
+    expect(rows.find((r) => r.dataset.blank === 'B8')!.textContent).toContain('—');
+    expect(host.querySelector('.ending-count')!.textContent).toBe('굳은 칸 3 / 6');
     expect(host.querySelector('.ending-names')!.textContent).toBe('양재 역로 · 과천 서재');
     const btn = host.querySelector<HTMLButtonElement>('.ending-restart')!;
     expect(btn.textContent).toBe('처음부터');
     btn.click();
     expect(restart).toHaveBeenCalledTimes(1);
-    // None opened; a second mount replaces the first.
-    mountEnding(host, { slots: ['K02', 'K03', 'K06', 'K07'], opened: [] }, restart);
+    mountEnding(host, { notebook: { found: [], answers: {}, locked: [], confirmed: true }, opened: [] }, restart);
     expect(host.querySelectorAll('.ending')).toHaveLength(1);
     expect(host.querySelector('.ending-names')!.textContent).toBe('없음');
+    expect(host.querySelector('.ending-count')!.textContent).toBe('굳은 칸 0 / 6');
   });
 
   it('dispose: disposes its dialogue, closes an open inspection, puts the cushion and gate handlers back', () => {

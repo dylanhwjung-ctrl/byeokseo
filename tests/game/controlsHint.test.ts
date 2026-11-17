@@ -49,7 +49,7 @@ describe('ControlsHint (DOM)', () => {
     cleanups.push(() => hint.dispose());
     const el = host.querySelector<HTMLElement>('.controls-hint')!;
     expect(el.textContent).toBe(CONTROLS_HINT_TEXT);
-    expect(CONTROLS_HINT_TEXT).toBe('WASD 걷기 · 마우스/화살표 보기 · 클릭 조사 · N 수첩(확정 후)');
+    expect(CONTROLS_HINT_TEXT).toBe('WASD 걷기 · 마우스/화살표 보기 · 클릭 조사 · N 수첩(원본을 덮은 뒤)');
     expect(el.dataset.state).toBe('hidden');
     hint.set('shown');
     expect(el.dataset.state).toBe('shown');
@@ -119,8 +119,8 @@ describe('chapter 1 controls hint', () => {
     const confirm = () => {
       const ids: MarkId[] = ['K01', 'K04', 'K05', 'K08'];
       for (const id of ids) found!(id);
-      for (const id of ids) q(`[data-key="copy-${id}"]`)!.click();
-      q('.nb-confirm')!.click();
+      q('[data-key="close"]')!.click();
+      q('[data-key="close-yes"]')!.click();
     };
     return { world, loc, ch1, runtime, state, key, spaceUntil, toInspection, confirm, q, onStoryError };
   }

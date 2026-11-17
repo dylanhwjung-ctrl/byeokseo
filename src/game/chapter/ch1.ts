@@ -12,18 +12,20 @@ import { createTableau } from '../tableau/moments';
 import type { TransitionScreen } from '../tableau/cardScreen';
 import {
   availableTableaux,
-  canConfirm,
   confirm,
-  copyToSlot,
   emptyNotebook,
-  removeFromSlot,
+  isLedgerShape,
+  newlyLocked,
+  withAnswer,
   withFound,
+  type BlankId,
   type NotebookState,
   type TableauId,
 } from '../notebook/notebook';
 import { CH1_ACTIONS, Ch1Actions } from './actions';
 import type { Ch1Summary } from './ending';
 import { controlsHintState, type ControlsHintSink } from './controlsHint';
+import { objectiveFor, type ObjectiveSink } from './objective';
 
 /**
  * - arrive: in the yard, walking; no dialogue. Using the cushion sits down and starts the story.
@@ -73,8 +75,7 @@ export function isCh1Save(x: unknown): x is Ch1Save {
   const nb = x.notebook;
   if (!CH1_PHASES.includes(x.phase as Ch1Phase)) return false;
   if (!isObj(nb) || !isMarkList(nb.found) || typeof nb.confirmed !== 'boolean') return false;
-  if (!Array.isArray(nb.slots) || nb.slots.length !== emptyNotebook().slots.length) return false;
-  if (!nb.slots.every((m) => m === null || MARK_IDS.includes(m as string))) return false;
+  if (!isLedgerShape(nb.answers, nb.locked)) return false;
   if (!isMarkList(x.foundMarks) || typeof x.story !== 'string') return false;
   const held = x.held;
   if (held !== null && !(isObj(held) && Array.isArray(held.acts) && held.acts.every(isAct) && (held.line === null || isLine(held.line)))) return false;
@@ -115,6 +116,8 @@ export interface Ch1Deps {
    * yard, faded on the walk out, hidden whenever something else has the screen.
    */
   controlsHint?: ControlsHintSink;
+  /** The 지금 할 일 line (top left) and the first hint. */
+  objective?: ObjectiveSink;
   /** The black card moments are entered and left through (default: instant, no DOM). */
   tableauScreen?: TransitionScreen;
   /** Draw the letter's ink in the moments that show it (false in tests without a 2D canvas). Default true. */
@@ -271,7 +274,7 @@ export class Ch1 {
     }
     runtime.restoreHeld(s.held);
     this.seatedOnce = s.phase !== 'arrive';
-    this.nb = { found: [...s.notebook.found], slots: [...s.notebook.slots], confirmed: s.notebook.confirmed };
+    this.nb = { found: [...s.notebook.found], answers: { ...s.notebook.answers }, locked: [...s.notebook.locked], confirmed: s.notebook.confirmed };
     for (const id of s.foundMarks) this.found.add(id);
     for (const id of s.opened) this.openedSet.add(id);
     this.deps.notebookView?.render(this.nb);
@@ -322,7 +325,7 @@ export class Ch1 {
     const { runtime } = this.deps;
     return {
       phase: this.phase,
-      notebook: { found: [...this.nb.found], slots: [...this.nb.slots], confirmed: this.nb.confirmed },
+      notebook: { found: [...this.nb.found], answers: { ...this.nb.answers }, locked: [...this.nb.locked], confirmed: this.nb.confirmed },
       foundMarks: [...this.found],
       story: runtime.save(),
       held: runtime.heldState(),
@@ -355,6 +358,14 @@ export class Ch1 {
 
   /** Shows, fades or hides the controls line for the state the chapter is in now. */
   private syncHint(): void {
+    this.deps.objective?.set(
+      objectiveFor({
+        phase: this.phase,
+        momentOpen: this.moment !== null,
+        halted: this.halted,
+        fresh: this.nb.found.length === 0 && Object.keys(this.nb.answers).length === 0,
+      }),
+    );
     const hint = this.deps.controlsHint;
     if (!hint) return;
     hint.set(
@@ -403,8 +414,7 @@ export class Ch1 {
   private wireNotebook(): void {
     const view = this.deps.notebookView;
     if (!view) return;
-    view.onCopy((id) => this.copyTrace(id));
-    view.onRemove((i) => this.clearSlot(i));
+    view.onAnswer((id, option) => this.answer(id, option));
     view.onConfirm(() => this.onInspectConfirmed());
     view.onOpenTableau((id) => {
       this.openTableau(id).catch((err) => console.error('[ch1] cannot open the moment', err));
@@ -421,17 +431,23 @@ export class Ch1 {
     const changed = s !== this.nb;
     this.nb = s;
     this.deps.notebookView?.render(s);
-    if (changed) this.scheduleSave();
+    if (changed) {
+      this.scheduleSave();
+      this.syncHint();
+    }
   }
 
-  /** Copies a found trace into the first empty slot (the notebook's "옮겨 적기"). */
-  copyTrace(id: MarkId): void {
-    this.setNotebook(copyToSlot(this.nb, id));
-  }
-
-  /** Clears a slot (the notebook's "지우기"). */
-  clearSlot(index: number): void {
-    this.setNotebook(removeFromSlot(this.nb, index));
+  /**
+   * Picks an option for a blank (null clears it): while the original is open, and after it is
+   * closed until the chapter ends. A batch of three right answers sets in ink (`playLock`).
+   */
+  answer(id: BlankId, option: string | null): void {
+    if (this.halted || this.phase === 'ended' || this.moment) return;
+    if (this.phase !== 'inspecting' && this.phase !== 'after_confirm' && this.phase !== 'leaving') return;
+    const prev = this.nb;
+    const next = withAnswer(prev, id, option);
+    this.setNotebook(next);
+    this.deps.notebookView?.playLock(newlyLocked(prev, next));
   }
 
   /**
@@ -442,7 +458,7 @@ export class Ch1 {
    */
   async openTableau(id: TableauId): Promise<void> {
     const { world } = this.deps;
-    if (this.moment || !this.nb.confirmed || !availableTableaux(this.nb).includes(id)) return;
+    if (this.moment || !this.nb.confirmed || !availableTableaux(this.nb.found).includes(id)) return;
     if (this.phase !== 'after_confirm' && this.phase !== 'leaving') return;
     const location = world.location;
     if (!location) return;
@@ -454,7 +470,7 @@ export class Ch1 {
     this.openedSet.add(id);
     this.scheduleSave();
     this.deps.onOpenTableau?.(id);
-    const t = createTableau(id, { slots: this.nb.slots, identified: new Set(), drawInk: this.deps.drawInk });
+    const t = createTableau(id, { found: this.nb.found, identified: new Set(), drawInk: this.deps.drawInk });
     try {
       await enterTableau(world, t, { location, fp: world.fp.snapshot() }, {
         screen: this.deps.tableauScreen,
@@ -629,8 +645,8 @@ export class Ch1 {
 
   /** The inspection was confirmed: close it and let the story go on. */
   onInspectConfirmed(): void {
-    // Structural lock: the letter goes back only with all four slots filled.
-    if (this.phase !== 'inspecting' || !canConfirm(this.nb)) return;
+    // The original goes back whenever the player says so (nothing found is allowed too).
+    if (this.phase !== 'inspecting' || this.nb.confirmed) return;
     // The original goes back into the chest: the notebook is locked as it stands.
     this.setNotebook(confirm(this.nb));
     const view = this.deps.notebookView;
@@ -676,7 +692,7 @@ export class Ch1 {
     this.deps.loc.setExitEnabled(false);
     this.deps.world.setInputMode('inspect'); // pointer free, no crosshair over the end screen
     this.setPhase('ended');
-    this.deps.onEnded?.({ slots: [...this.nb.slots], opened: this.opened });
+    this.deps.onEnded?.({ notebook: this.nb, opened: this.opened });
   }
 
   private setPhase(p: Ch1Phase): void {

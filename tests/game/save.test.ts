@@ -33,7 +33,7 @@ const sample = (): SaveData => ({
   storyId: SID,
   ch1: {
     phase: 'inspecting',
-    notebook: { found: ['K01', 'K04'], slots: ['K01', null, null, null], confirmed: false },
+    notebook: { found: ['K01', 'K04'], answers: {}, locked: [], confirmed: false },
     foundMarks: ['K01', 'K04'],
     story: '{"fake":true}',
     held: { acts: [{ type: 'act', name: 'return_letter' }], line: { type: 'line', speaker: null, text: '줄', system: false } },
@@ -66,9 +66,9 @@ describe('save storage', () => {
     const bad = (patch: Partial<Ch1Save>) => put({ v: 1, ch1: { ...sample().ch1, ...patch } });
     bad({ phase: 'flying' as never });
     expect(loadGame(SID)).toBeNull();
-    bad({ notebook: { found: ['K01'], slots: ['K01', null], confirmed: false } });
+    bad({ notebook: { found: ['K01'], answers: {}, locked: [], confirmed: false } });
     expect(loadGame(SID)).toBeNull();
-    bad({ notebook: { found: ['K99' as MarkId], slots: [null, null, null, null], confirmed: false } });
+    bad({ notebook: { found: ['K99' as MarkId], answers: {}, locked: [], confirmed: false } });
     expect(loadGame(SID)).toBeNull();
     bad({ story: 42 as never });
     expect(loadGame(SID)).toBeNull();
@@ -106,7 +106,7 @@ describe('save storage', () => {
   it('cross-checks: held while inspecting or leaving, confirmed from after_confirm on, found marks in the notebook', () => {
     const put = (patch: Partial<SaveData['ch1']>) =>
       localStorage.setItem(SAVE_KEY, JSON.stringify({ ...sample(), ch1: { ...sample().ch1, ...patch } }));
-    const confirmedNb = { found: ['K01', 'K02', 'K05', 'K08'] as MarkId[], slots: ['K01', 'K02', 'K05', 'K08'] as MarkId[], confirmed: true };
+    const confirmedNb = { found: ['K01', 'K02', 'K05', 'K08'] as MarkId[], answers: {}, locked: [], confirmed: true };
     put({ held: null }); // inspecting without a held position
     expect(loadGame(SID)).toBeNull();
     put({ phase: 'leaving', held: null, notebook: confirmedNb, foundMarks: confirmedNb.found });
@@ -220,9 +220,16 @@ function setup(saved?: Ch1Save | null, storyJsonOverride?: object) {
     spaceUntil(() => ch1.phase === 'inspecting');
   };
   const find = (...ids: MarkId[]) => ids.forEach((id) => found!(id));
-  const copy = (id: MarkId) => q(`[data-key="copy-${id}"]`)!.click();
+  const pick = (blank: string, i: number) => {
+    q(`[data-key="answer-${blank}"]`)!.click();
+    q(`[data-key="option-${blank}-${i}"]`)!.click();
+  };
+  const closeOriginal = () => {
+    q('[data-key="close"]')!.click();
+    q('[data-key="close-yes"]')!.click();
+  };
   const acts = () => events.filter((e): e is Extract<StoryEvent, { type: 'act' }> => e.type === 'act').map((e) => e.name);
-  return { world, loc, runtime, ch1, view, root, inspection, events, saves, persist, q, space, spaceUntil, toInspection, find, copy, acts, dispose, getUi: () => ui! };
+  return { world, loc, runtime, ch1, view, root, inspection, events, saves, persist, q, space, spaceUntil, toInspection, find, pick, closeOriginal, acts, dispose, getUi: () => ui! };
 }
 
 /** The last save, through localStorage (as a reload would read it). */
@@ -247,18 +254,18 @@ describe('chapter 1 save and resume', () => {
     await flush();
     expect(t.persist.mock.calls.length).toBe(n1 + 1);
     expect(t.saves.at(-1)!.foundMarks).toEqual(['K01']);
-    t.copy('K01');
+    t.pick('B7', 1);
     await flush();
     expect(t.persist.mock.calls.length).toBe(n1 + 2);
-    expect(t.saves.at(-1)!.notebook.slots).toEqual(['K01', null, null, null]);
+    expect(t.saves.at(-1)!.notebook.answers).toEqual({ B7: '두 번' });
   });
 
   it('save during inspecting → load: inspecting again, same marks and slots; confirming plays return_letter exactly once', async () => {
     const a = setup();
     a.toInspection();
     a.find('K01', 'K04', 'K07');
-    a.copy('K01');
-    a.copy('K04');
+    a.pick('B7', 1);
+    a.pick('B8', 1);
     await flush();
     const saved = reloadSave(a);
     expect(saved.phase).toBe('inspecting');
@@ -269,10 +276,10 @@ describe('chapter 1 save and resume', () => {
     expect(b.inspection.open).toHaveBeenCalledTimes(1);
     expect([...(b.inspection.open.mock.calls[0]![2] ?? [])]).toEqual(['K01', 'K04', 'K07']);
     expect([...b.ch1.foundMarks]).toEqual(['K01', 'K04', 'K07']);
-    expect(b.ch1.notebook.slots).toEqual(['K01', 'K04', null, null]);
+    expect(b.ch1.notebook.answers).toEqual({ B7: '두 번', B8: '십이일' });
     expect(b.ch1.notebook.found).toEqual(['K01', 'K04', 'K07']);
     expect(b.view.isOpen).toBe(true);
-    expect(b.q('[data-key="clear-0"]')).not.toBeNull();
+    expect(b.q('[data-key="close"]')).not.toBeNull();
     expect(b.world.fp.mode).toBe('seated');
     expect(b.world.inputMode).toBe('inspect');
     expect(b.ch1.letter.visible).toBe(false);
@@ -283,9 +290,9 @@ describe('chapter 1 save and resume', () => {
     expect(b.events).toEqual([]);
 
     b.find('K05', 'K08');
-    b.copy('K05');
-    b.copy('K08');
-    b.q('.nb-confirm')!.click();
+    b.pick('B4', 0);
+    expect(b.ch1.notebook.locked).toEqual(['B4', 'B7', 'B8']);
+    b.closeOriginal();
     expect(b.ch1.phase).toBe('after_confirm');
     expect(b.acts()).toEqual(['return_letter']);
     expect(b.q('.dialogue-text')!.textContent).toContain('그럼 모레 보세');
@@ -342,8 +349,7 @@ describe('chapter 1 save and resume', () => {
     const a = setup();
     a.toInspection();
     a.find('K01', 'K04', 'K05', 'K08');
-    for (const id of ['K01', 'K04', 'K05', 'K08'] as MarkId[]) a.copy(id);
-    a.q('.nb-confirm')!.click();
+    a.closeOriginal();
     const line = a.q('.dialogue-text')!.textContent;
     await a.ch1.openTableau('T1');
     await flush();
@@ -378,8 +384,7 @@ describe('chapter 1 save and resume', () => {
     const a = setup();
     a.toInspection();
     a.find('K01', 'K04', 'K05', 'K08');
-    for (const id of ['K01', 'K04', 'K05', 'K08'] as MarkId[]) a.copy(id);
-    a.q('.nb-confirm')!.click();
+    a.closeOriginal();
     a.spaceUntil(() => a.ch1.phase === 'leaving');
     await flush();
     const b = setup(reloadSave(a));

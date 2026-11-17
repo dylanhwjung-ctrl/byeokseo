@@ -772,3 +772,200 @@ body {
   letter-spacing: 0.1em;
 }
 
+
+/* -- 수첩 as a ledger (plan 3 demo): blanks, options, locked ink ------------------------------ */
+.notebook {
+  --nb-w: min(24rem, 40vw);
+}
+.nb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.nb-question {
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.nb-blanks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.nb-blank {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr;
+  align-items: baseline;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.nb-blank .nb-num {
+  width: auto;
+  height: auto;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+}
+.nb-sentence .nb-text {
+  overflow: visible;
+  white-space: normal;
+}
+.nb-answer {
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-bottom: 1.5px solid var(--ink);
+  padding: 0 0.25rem;
+  min-width: 4.5rem;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.nb-answer.empty {
+  border-bottom-style: dotted;
+}
+.nb-answer:hover:not(:disabled),
+.nb-answer:focus-visible {
+  background: var(--ink);
+  color: var(--hanji);
+  opacity: 1;
+  outline: none;
+}
+.nb-blank.nb-locked .nb-answer {
+  opacity: 1;
+  font-weight: 900;
+  background: var(--ink);
+  color: var(--hanji);
+  border-bottom: 3px solid var(--ink);
+  cursor: default;
+}
+.nb-blank.nb-locking .nb-answer {
+  animation: nb-ink-set 0.6s ease-out;
+}
+@keyframes nb-ink-set {
+  0% { background: transparent; color: var(--ink); transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { background: var(--ink); color: var(--hanji); transform: scale(1); }
+}
+.nb-blank.later {
+  opacity: 0.55;
+}
+.nb-later {
+  font-style: italic;
+}
+.nb-options {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.15rem 0 0.2rem;
+}
+.nb-option {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--ink);
+  background: var(--hanji);
+  border: 1.5px solid var(--ink);
+  padding: 0.05rem 0.4rem;
+  cursor: pointer;
+}
+.nb-option.chosen,
+.nb-option:hover,
+.nb-option:focus-visible {
+  background: var(--ink);
+  color: var(--hanji);
+  outline: none;
+}
+.nb-rule {
+  margin: 0.3rem 0 0;
+  font-size: 0.78rem;
+}
+.nb-count {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.nb-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  border-top: 1.5px solid var(--ink);
+  padding-top: 0.4rem;
+}
+.nb-ask-text {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.nb-cancel {
+  font: inherit;
+  color: var(--ink);
+  background: var(--hanji);
+  border: 2px solid var(--ink);
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+.nb-cancel:hover,
+.nb-cancel:focus-visible {
+  background: var(--ink);
+  color: var(--hanji);
+  outline: none;
+}
+.nb-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.nb-found-item {
+  font-size: 0.8rem;
+}
+.ending-slot.locked {
+  font-weight: 900;
+}
+.ending-count {
+  margin: 0.4rem 0 0;
+  font-weight: 700;
+}
+
+/* 지금 할 일: top left, one-bit (paper on ink), never takes the pointer. */
+.objective {
+  position: absolute;
+  z-index: 2;
+  top: 0.6rem;
+  left: 0.6rem;
+  max-width: min(26rem, 55vw);
+  padding: 0.25rem 0.6rem;
+  font-family: 'Noto Serif KR', serif;
+  color: var(--hanji);
+  background: var(--ink);
+  border: 1px solid var(--hanji);
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.objective[data-state='hidden'] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+.objective-text {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.objective-hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.7rem;
+  opacity: 0.85;
+}
+.objective-hint[hidden] {
+  display: none;
+}
+.ending-slots {
+  list-style: none;
+  padding-left: 0;
+}
