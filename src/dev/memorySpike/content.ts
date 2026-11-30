@@ -163,3 +163,14 @@ export const CORRECT: { mid: Record<MidSlotId, MidNode>; top: TopNode } = {
   mid: { whoStruck: 'A', whoScolded: 'B', howSent: 'C' },
   top: 'T_ok',
 };
+
+/** What a replay shot draws (art.ts). */
+export type SceneArt =
+  | { kind: 'write' }
+  | { kind: 'strike'; who: 'teacher' | 'writer' }
+  | { kind: 'scold'; who: 'teacher' | 'father' }
+  | { kind: 'cover'; who: 'writer' | 'teacher' }
+  | { kind: 'hand'; from: 'teacher' | 'writer'; to: 'writer' | 'friend' | 'official' }
+  | { kind: 'unfold'; folds: 1 | 2 }
+  | { kind: 'up' }
+  | { kind: 'end' };

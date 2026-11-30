@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MID_SLOTS, NONE_LINE, TOP, type FactId, type MidNode, type MidSlotId, type TopNode } from '../../src/dev/memorySpike/content';
 import {
   branchOf,
+  buildReplay,
   clearMid,
+  nextCardHint,
+  scoreTurn,
+  type Step,
   emptyState,
   isComplete,
   placeMid,
@@ -72,5 +76,51 @@ describe('pyramid state', () => {
     const s0 = emptyState();
     placeMid(s0, 'whoStruck', ['strikeLine', 'scoldHand'], 'A');
     expect(s0.mid.whoStruck).toBeUndefined();
+  });
+});
+
+describe('replay', () => {
+  it('all correct plays to the end', () => {
+    const r = buildReplay(allCorrect());
+    expect(r.stop).toBeNull();
+    expect(r.shots.map((x) => x.key)).toEqual(['write', 'strike', 'scold', 'cover', 'hand1', 'hand2', 'unfold', 'up', 'end']);
+  });
+  it('A_ stops at strike', () => {
+    const r = buildReplay(withMid({ whoStruck: 'A_' }, 'T_fear'));
+    expect(r.stop).toMatchObject({ at: 1, slot: 'whoStruck', clue: 'strikeLine' });
+  });
+  it('teacher reported stops at cover', () => {
+    const r = buildReplay(withMid({}, 'T_teacherReported'));
+    expect(r.stop).toMatchObject({ at: 3, slot: 'top', clue: 'cover' });
+  });
+  it('C_ has one hand-over and marks howSent', () => {
+    const r = buildReplay(withMid({ howSent: 'C_' }, 'T_anger'));
+    expect(r.shots.map((x) => x.key)).toEqual(['write', 'strike', 'scold', 'cover', 'hand1', 'unfold', 'up', 'end']);
+    expect(r.stop).toMatchObject({ at: 5, slot: 'howSent', clue: 'folds' });
+  });
+  it('two wrongs stop at the first', () => {
+    const r = buildReplay(withMid({ whoScolded: 'B_', howSent: 'C_' }, 'T_fatherReturned'));
+    expect(r.stop?.slot).toBe('whoScolded');
+  });
+  it('replaying unchanged wrong state counts again', () => {
+    const s = withMid({ whoStruck: 'A_' }, 'T_fear');
+    const steps: Step[] = [
+      { t: 'replay', ok: buildReplay(s).stop === null },
+      { t: 'replay', ok: buildReplay(s).stop === null },
+    ];
+    expect(scoreTurn(steps).detours).toBe(2);
+  });
+  it('stars', () => {
+    expect(scoreTurn([{ t: 'replay', ok: true }]).stars).toBe(3);
+    expect(scoreTurn([{ t: 'replay', ok: false }, { t: 'replay', ok: true }]).stars).toBe(2);
+    expect(
+      scoreTurn([{ t: 'replay', ok: false }, { t: 'replay', ok: false }, { t: 'replay', ok: false }, { t: 'replay', ok: true }]).stars,
+    ).toBe(1);
+    expect(scoreTurn([{ t: 'hint' }, { t: 'replay', ok: true }])).toEqual({ stars: 0, detours: 0, hinted: true });
+  });
+  it('next card hint points into the first slot that is empty or wrong', () => {
+    expect(nextCardHint(emptyState())).toBe('strikeLine');
+    expect(nextCardHint(withMid({ whoScolded: 'B_' }, 'T_fatherReturned'))).toBe('scoldHand');
+    expect(nextCardHint(allCorrect())).toBeNull();
   });
 });
