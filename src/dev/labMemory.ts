@@ -497,7 +497,7 @@ export async function runMemoryLab(app: HTMLElement): Promise<void> {
     c.fillStyle = '#000';
     c.fillRect(0, 0, W, H);
     capEl.className = 'mem-cap';
-    capEl.textContent = '— 기억이 멈췄다 —';
+    capEl.textContent = '— 기억이 끊겼다 —';
     await sleep(1000);
   }
 
@@ -511,10 +511,10 @@ export async function runMemoryLab(app: HTMLElement): Promise<void> {
     const res = document.createElement('div');
     res.className = 'mem-res';
     res.innerHTML = `<div style="color:#b9b09f">그날의 기억이 맞춰졌다.</div>
-      <div class="stars">${hinted ? '<span style="font-size:1.1rem;letter-spacing:0">힌트를 써서 맞췄다 · 별 없음</span>' : '★'.repeat(stars) + `<span style="color:#3d362d">${'★'.repeat(3 - stars)}</span>`}</div>
+      <div class="stars">${hinted ? '<span style="font-size:1.1rem;letter-spacing:0">힌트를 써서 별은 없다</span>' : '★'.repeat(stars) + `<span style="color:#3d362d">${'★'.repeat(3 - stars)}</span>`}</div>
       <div class="path"><span>가장 짧은 길</span><div class="dots">${line([{ t: 'replay', ok: true }])}</div>
         <span>내가 걸은 길</span><div class="dots">${line(steps)}</div></div>
-      <div style="font-size:.85rem;color:#cfc6b4">실패한 재생 ${detours}번 · ▶ 재생 · X 멈춤 · ? 힌트</div>
+      <div style="font-size:.85rem;color:#cfc6b4">틀린 재생 ${detours}번 · ▶ 재생 · X 멈춤 · ? 힌트</div>
       <button data-again>다시 하기</button>`;
     res.querySelector('[data-again]')!.addEventListener('click', () => location.reload());
     root.append(res);

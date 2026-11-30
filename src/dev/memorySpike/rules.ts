@@ -120,7 +120,7 @@ export function buildReplay(s: PyramidState): Replay {
   const a = mid('whoStruck');
   push(
     { key: 'strike', source: 'whoStruck', art: { kind: 'strike', who: a === 'A' ? 'teacher' : 'writer' } },
-    a === 'A' ? undefined : { clue: 'strikeLine', reaction: '음? 먹줄이 저렇게 짙었던가?' },
+    a === 'A' ? undefined : { clue: 'strikeLine', reaction: '음? 지운 줄이 저렇게 짙었나?' },
   );
 
   const b = mid('whoScolded');
@@ -145,7 +145,7 @@ export function buildReplay(s: PyramidState): Replay {
   }
   push(
     { key: 'unfold', source: 'howSent', art: { kind: 'unfold', folds: c === 'C' ? 2 : 1 } },
-    c === 'C' ? undefined : { clue: 'folds', reaction: '음? 접은 자국은 두 종류였는데.' },
+    c === 'C' ? undefined : { clue: 'folds', reaction: '음? 접힌 모양이 두 가지였는데.' },
   );
 
   push({ key: 'up', source: null, art: { kind: 'up' } });

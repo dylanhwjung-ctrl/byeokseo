@@ -48,19 +48,19 @@ export interface TopQuestion {
 }
 
 export const FACTS: readonly Fact[] = [
-  { id: 'strikeLine', title: '먹줄', line: '먹 색이 옅고 줄 끝이 둥글다' },
-  { id: 'scoldHand', title: '꾸중 글씨', line: '먹 색이 옅고 글씨 끝이 둥글다' },
-  { id: 'bodyHand', title: '본문 글씨', line: '먹 색이 짙고 글씨 끝이 날카롭다' },
-  { id: 'scoldWords', title: '꾸중 내용', line: '"내 서당에서 이런 글이 나오다니."' },
-  { id: 'folds', title: '접은 자국', line: '접은 방식이 두 종류다' },
-  { id: 'cover', title: '겉면', line: '"홍문관 아무개 앞." 짙은 글씨' },
+  { id: 'strikeLine', title: '지운 줄', line: '색이 옅고 끝이 뭉툭하다' },
+  { id: 'scoldHand', title: '꾸중 글씨', line: '글씨 색이 옅고 획 끝이 뭉툭하다' },
+  { id: 'bodyHand', title: '본문 글씨', line: '글씨 색이 짙고 획 끝이 뾰족하다' },
+  { id: 'scoldWords', title: '꾸중 문장', line: '"내 서당에서 이런 글이 나오다니."' },
+  { id: 'folds', title: '접힌 자국', line: '접힌 모양이 두 가지다' },
+  { id: 'cover', title: '겉면', line: '"홍문관 아무개 앞." 글씨 색이 짙다' },
 ];
 
 /** In time order: the strike, the scolding, the sending. */
 export const MID_SLOTS: readonly MidSlot[] = [
   {
     id: 'whoStruck',
-    question: '먹줄을 그은 사람은?',
+    question: '줄을 지운 사람은?',
     need: 2,
     correct: ['strikeLine', 'scoldHand'],
     bundles: [
@@ -69,8 +69,8 @@ export const MID_SLOTS: readonly MidSlot[] = [
         result: {
           kind: 'options',
           options: [
-            { text: '꾸중을 쓴 사람이다', node: 'A' },
-            { text: '꾸중을 쓴 사람이 아니다', node: 'A_' },
+            { text: '꾸중을 쓴 사람과 같다', node: 'A' },
+            { text: '꾸중을 쓴 사람과 다르다', node: 'A_' },
           ],
         },
       },
@@ -79,8 +79,8 @@ export const MID_SLOTS: readonly MidSlot[] = [
         result: {
           kind: 'options',
           options: [
-            { text: '글쓴이가 직접 그었다', node: 'A_' },
-            { text: '글쓴이는 아니다', node: null, line: '그럼 누가 그었을까?' },
+            { text: '글쓴이가 직접 지웠다', node: 'A_' },
+            { text: '글쓴이가 지운 게 아니다', node: null, line: '그럼 누가 지웠을까?' },
           ],
         },
       },
@@ -88,7 +88,7 @@ export const MID_SLOTS: readonly MidSlot[] = [
   },
   {
     id: 'whoScolded',
-    question: '꾸짖은 사람은 누구인가?',
+    question: '여백에 꾸중을 쓴 사람은?',
     need: 2,
     correct: ['scoldHand', 'scoldWords'],
     bundles: [
@@ -102,12 +102,12 @@ export const MID_SLOTS: readonly MidSlot[] = [
           ],
         },
       },
-      { cards: ['scoldHand', 'bodyHand'], result: { kind: 'partial', line: '글쓴이와 다른 사람인 건 맞다. 누구지?' } },
+      { cards: ['scoldHand', 'bodyHand'], result: { kind: 'partial', line: '글쓴이는 아니다. 그럼 누구지?' } },
     ],
   },
   {
     id: 'howSent',
-    question: '종이는 어떻게 홍문관에 갔나?',
+    question: '편지는 어떻게 홍문관에 갔나?',
     need: 2,
     correct: ['folds', 'cover'],
     bundles: [
@@ -116,19 +116,19 @@ export const MID_SLOTS: readonly MidSlot[] = [
         result: {
           kind: 'options',
           options: [
-            { text: '두 번 건네져 홍문관에 닿았다', node: 'C' },
+            { text: '두 번 전해져 홍문관에 갔다', node: 'C' },
             { text: '글쓴이가 홍문관에 바로 보냈다', node: 'C_' },
           ],
         },
       },
-      { cards: ['bodyHand', 'cover'], result: { kind: 'partial', line: '겉면도 글쓴이가 썼다. 몇 번 건네졌지?' } },
+      { cards: ['bodyHand', 'cover'], result: { kind: 'partial', line: '겉면도 글쓴이 글씨네. 몇 번 전해졌지?' } },
     ],
   },
 ];
 
 export const TOP: Record<Branch, TopQuestion> = {
   ok: {
-    question: '스승이 막은 글이 왜 홍문관까지 갔나?',
+    question: '스승이 막은 글이 어떻게 홍문관까지 갔나?',
     options: [
       { text: '제자가 지워진 편지를 벗에게 보냈다', node: 'T_ok' },
       { text: '스승이 직접 홍문관에 알렸다', node: 'T_teacherReported' },
@@ -138,26 +138,26 @@ export const TOP: Record<Branch, TopQuestion> = {
     question: '글쓴이는 왜 자기 글을 지웠나?',
     options: [
       { text: '겁이 나서', node: 'T_fear' },
-      { text: '남이 볼까 봐', node: 'T_hide' },
+      { text: '남이 볼까 걱정돼서', node: 'T_hide' },
     ],
   },
   B_: {
     question: '아버지는 아들의 글을 어떻게 했나?',
     options: [
-      { text: '지우고 꾸짖어 돌려줬다', node: 'T_fatherReturned' },
-      { text: '지우고 관아에 알렸다', node: 'T_fatherReported' },
+      { text: '지우고 꾸짖은 뒤 돌려줬다', node: 'T_fatherReturned' },
+      { text: '지우고 관아에 신고했다', node: 'T_fatherReported' },
     ],
   },
   C_: {
     question: '글쓴이는 왜 지워진 편지를 그대로 보냈나?',
     options: [
-      { text: '분을 참지 못해서', node: 'T_anger' },
-      { text: '벗에게 하소연하려고', node: 'T_plead' },
+      { text: '화를 참지 못해서', node: 'T_anger' },
+      { text: '벗에게 털어놓으려고', node: 'T_plead' },
     ],
   },
 };
 
-export const NONE_LINE = '이 둘로는 답할 수 없다.';
+export const NONE_LINE = '이 둘만으로는 답할 수 없다.';
 
 export const CORRECT: { mid: Record<MidSlotId, MidNode>; top: TopNode } = {
   mid: { whoStruck: 'A', whoScolded: 'B', howSent: 'C' },
