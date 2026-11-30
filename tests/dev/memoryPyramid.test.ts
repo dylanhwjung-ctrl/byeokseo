@@ -4,7 +4,8 @@ import {
   branchOf,
   buildReplay,
   clearMid,
-  nextCardHint,
+  heldShots,
+  nextHint,
   scoreTurn,
   type Step,
   emptyState,
@@ -118,9 +119,18 @@ describe('replay', () => {
     ).toBe(1);
     expect(scoreTurn([{ t: 'hint' }, { t: 'replay', ok: true }])).toEqual({ stars: 0, detours: 0, hinted: true });
   });
-  it('next card hint points into the first slot that is empty or wrong', () => {
-    expect(nextCardHint(emptyState())).toBe('strikeLine');
-    expect(nextCardHint(withMid({ whoScolded: 'B_' }, 'T_fatherReturned'))).toBe('scoldHand');
-    expect(nextCardHint(allCorrect())).toBeNull();
+  it('next hint lights a card not already in the slot, or the slot itself', () => {
+    expect(nextHint(emptyState(), {})).toEqual({ card: 'strikeLine' });
+    expect(nextHint(emptyState(), { whoStruck: ['strikeLine'] })).toEqual({ card: 'scoldHand' });
+    expect(nextHint(withMid({ whoScolded: 'B_' }, 'T_fatherReturned'), {})).toEqual({ slot: 'whoScolded' });
+    expect(nextHint(allCorrect(), {})).toBeNull();
+  });
+  it('held shots: only unchanged shots before the last stop, never the new stop', () => {
+    const wrongC = buildReplay(withMid({ howSent: 'C_' }, 'T_anger'));
+    const fixed = buildReplay(withMid({}, 'T_ok'));
+    expect(heldShots(wrongC, fixed)).toBe(4); // write, strike, scold, cover unchanged; hand1 differs
+    expect(heldShots(null, fixed)).toBe(0);
+    const nowA = buildReplay(withMid({ whoStruck: 'A_' }, 'T_fear'));
+    expect(heldShots(wrongC, nowA)).toBe(1); // strike changed and is the new stop
   });
 });

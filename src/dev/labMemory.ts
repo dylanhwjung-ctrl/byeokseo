@@ -7,7 +7,8 @@ import {
   clearMid,
   emptyState,
   isComplete,
-  nextCardHint,
+  heldShots,
+  nextHint,
   placeMid,
   placeTop,
   scoreTurn,
@@ -154,8 +155,6 @@ export async function runMemoryLab(app: HTMLElement): Promise<void> {
   let hintCard: FactId | null = null;
   let hintSlot: MidSlotId | 'top' | null = null;
   const runs: Replay[] = [];
-  /** Shots before this index held in the last replay: they play fast next time. */
-  let heldBefore = 0;
 
   const speak = (line: string) => {
     say = line;
@@ -232,9 +231,10 @@ export async function runMemoryLab(app: HTMLElement): Promise<void> {
       hintCard = 'clue' in h ? h.clue : null;
       hintSlot = 'slot' in h ? h.slot : null;
     } else {
-      const c = nextCardHint(state);
-      if (!c) return;
-      hintCard = c;
+      const h = nextHint(state, pending);
+      if (!h) return;
+      hintCard = 'card' in h ? h.card : null;
+      hintSlot = 'slot' in h ? h.slot : null;
     }
     hintsLeft--;
     steps.push({ t: 'hint' });
@@ -418,18 +418,36 @@ export async function runMemoryLab(app: HTMLElement): Promise<void> {
     const cv = film.querySelector('canvas')!;
     const c = cv.getContext('2d')!;
     const capEl = film.querySelector<HTMLElement>('.mem-cap')!;
+    // Unchanged shots before the last stop play fast; a click skips the rest of the current wait.
+    const held = heldShots(runs[runs.length - 1] ?? null, rep);
+    let userFast = false;
     let fast = false;
-    film.addEventListener('click', () => (fast = true));
-    const wait = (ms: number) => sleep(fast ? Math.min(ms, 80) : ms);
+    let wake: (() => void) | null = null;
+    film.addEventListener('click', () => {
+      userFast = true;
+      wake?.();
+    });
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const t = setTimeout(done, fast || userFast ? Math.min(ms, 80) : ms);
+        function done() {
+          clearTimeout(t);
+          wake = null;
+          resolve();
+        }
+        wake = done;
+      });
 
     const last = rep.stop ? rep.stop.at : rep.shots.length - 1;
     for (let i = 0; i <= last; i++) {
       const shot = rep.shots[i];
-      fast = i < heldBefore;
+      fast = i < held;
       drawScene(c, shot.art);
       capEl.className = 'mem-cap';
       capEl.textContent = shot.caption ?? '';
       if (rep.stop && i === rep.stop.at) {
+        userFast = false; // the broken picture always gets its full beat
+        fast = false;
         await wait(1400);
         capEl.className = 'mem-cap react';
         capEl.textContent = '';
@@ -443,7 +461,6 @@ export async function runMemoryLab(app: HTMLElement): Promise<void> {
         steps.push({ t: 'replay', ok: false });
         runs.push(rep);
         mark = rep.stop;
-        heldBefore = rep.stop.at;
         stopHintLevel = 0;
         hintCard = null;
         hintSlot = null;

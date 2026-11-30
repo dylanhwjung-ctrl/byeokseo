@@ -166,12 +166,40 @@ export function scoreTurn(steps: readonly Step[]): { stars: 0 | 1 | 2 | 3; detou
   return { stars, detours, hinted };
 }
 
-/** Before a replay: one card of the right bundle for the first slot that is empty or wrong. */
-export function nextCardHint(s: PyramidState): FactId | null {
+/**
+ * Before a replay: for the first slot that is empty or wrong, a card of the right pair that is not
+ * already in it; when the slot holds the right pair with the wrong conclusion, the slot itself.
+ */
+export function nextHint(
+  s: PyramidState,
+  pending: Partial<Record<MidSlotId, readonly FactId[]>>,
+): { card: FactId } | { slot: MidSlotId } | null {
   for (const slot of MID_SLOTS) {
-    if (s.mid[slot.id]?.node !== CORRECT.mid[slot.id]) return slot.correct[0];
+    const placed = s.mid[slot.id];
+    if (placed?.node === CORRECT.mid[slot.id]) continue;
+    const inSlot = placed?.cards ?? pending[slot.id] ?? [];
+    const missing = slot.correct.find((c) => !inSlot.includes(c));
+    return missing ? { card: missing } : { slot: slot.id };
   }
   return null;
+}
+
+/**
+ * How many leading shots of `next` may play fast: shots before the last stop that are unchanged
+ * (same key and picture). The new stop shot never plays fast.
+ */
+export function heldShots(prev: Replay | null, next: Replay): number {
+  if (!prev?.stop) return 0;
+  let i = 0;
+  while (
+    i < prev.stop.at &&
+    i < next.shots.length &&
+    next.shots[i].key === prev.shots[i].key &&
+    JSON.stringify(next.shots[i].art) === JSON.stringify(prev.shots[i].art) &&
+    i !== next.stop?.at
+  )
+    i++;
+  return i;
 }
 
 /** After a stop: 1 lights the clue the shot disagrees with, 2 the slot to fix. */
