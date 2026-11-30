@@ -99,6 +99,9 @@ if (import.meta.env.DEV && params.get('lab') === 'story') {
 } else if (import.meta.env.DEV && params.get('lab') === 'letter') {
   const { runLetterLab } = await import('./dev/labLetter');
   await runLetterLab(app);
+} else if (import.meta.env.DEV && params.get('lab') === 'memory') {
+  const { runMemoryLab } = await import('./dev/labMemory');
+  await runMemoryLab(app);
 } else if (import.meta.env.DEV && params.get('lab') === 'onebit') {
   const { runOneBitLab } = await import('./dev/labOneBit');
   await runOneBitLab(app);
