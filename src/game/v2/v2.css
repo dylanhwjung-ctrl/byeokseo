@@ -1,0 +1,410 @@
+/* 제0장 · 제1장 통합 3D 본편 고해상도 UI 레이어 (360p 3D 캔버스 위에 선명하게 표시) */
+
+.v2-root {
+  --v2-serif: "AppleMyungjo", "Nanum Myeongjo", "Batang", Georgia, serif;
+  --v2-sans: "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  --v2-text: #f5efe2;
+  --v2-dim: #b8ac96;
+  --v2-gold: #d2ab66;
+  --v2-border: rgba(210, 189, 152, 0.34);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #070a0f;
+  color: var(--v2-text);
+  font-family: var(--v2-sans);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.v2-root * {
+  box-sizing: border-box;
+}
+
+.v2-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Subtle top utility bar (sound mute only — minimal intrusion) */
+.v2-top-util {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-pill-btn {
+  appearance: none;
+  border: 1px solid rgba(206, 189, 158, 0.28);
+  background: rgba(15, 13, 11, 0.78);
+  color: var(--v2-dim);
+  font-family: var(--v2-sans);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.v2-pill-btn:hover {
+  border-color: var(--v2-gold);
+  color: var(--v2-text);
+}
+
+/* Quiet clue auto-record toast (top-left, player-facing title ONLY) */
+.v2-clue-toast {
+  position: fixed;
+  top: 16px;
+  left: 20px;
+  z-index: 20;
+  background: rgba(17, 14, 11, 0.92);
+  border: 1px solid rgba(210, 171, 102, 0.58);
+  border-left: 3px solid var(--v2-gold);
+  border-radius: 4px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: #f4ebd8;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  animation: v2-fade-in 0.3s ease;
+}
+
+@keyframes v2-fade-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Landing Title Overlay */
+.v2-landing {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: radial-gradient(circle at 50% 42%, rgba(20, 18, 15, 0.6) 0%, rgba(7, 9, 12, 0.92) 78%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+}
+
+.v2-logo {
+  font-family: var(--v2-serif);
+  font-size: 56px;
+  letter-spacing: 0.24em;
+  color: #efe6d5;
+  margin: 0;
+  font-weight: 700;
+  text-indent: 0.24em;
+}
+
+.v2-logo-sub {
+  font-family: var(--v2-serif);
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--v2-dim);
+  margin: 0 0 12px;
+}
+
+.v2-start-btn {
+  appearance: none;
+  border: 1px solid var(--v2-gold);
+  background: rgba(34, 28, 22, 0.92);
+  color: #f6eedf;
+  font-family: var(--v2-serif);
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  padding: 12px 34px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.v2-start-btn:hover {
+  background: rgba(52, 42, 31, 0.96);
+  box-shadow: 0 0 26px rgba(210, 171, 102, 0.3);
+}
+
+.v2-dev-jumps {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Fullscreen Black Title Card (1545년 / 1547년) */
+.v2-titlecard {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  background: rgba(6, 8, 11, 0.94);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  cursor: pointer;
+  animation: v2-soft-in 0.55s ease;
+}
+
+@keyframes v2-soft-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.v2-titlecard-line {
+  font-family: var(--v2-serif);
+  font-size: 25px;
+  letter-spacing: 0.08em;
+  color: #eee5d3;
+  text-align: center;
+}
+
+.v2-titlecard-hint {
+  position: absolute;
+  bottom: 36px;
+  font-size: 12.5px;
+  color: var(--v2-dim);
+  letter-spacing: 0.06em;
+}
+
+/* Crisp High-Res Dialogue Box (Bottom Center, Compact Reading Measure) */
+.v2-dialogue-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: min(680px, calc(100vw - 36px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2-dialogue-box {
+  position: relative;
+  background: linear-gradient(180deg, rgba(16, 14, 12, 0.93) 0%, rgba(11, 10, 9, 0.96) 100%);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--v2-border);
+  border-top: 1px solid rgba(226, 200, 152, 0.44);
+  border-radius: 7px;
+  padding: 20px 26px 14px;
+  min-height: 118px;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 245, 224, 0.06);
+  cursor: pointer;
+}
+
+.v2-dialogue-box.is-thought {
+  background: linear-gradient(180deg, rgba(16, 19, 22, 0.93) 0%, rgba(11, 13, 16, 0.96) 100%);
+  border-color: rgba(168, 184, 178, 0.34);
+  border-left: 3px solid rgba(186, 205, 194, 0.65);
+}
+
+/* Floating Speaker Nameplate */
+.v2-speaker-badge {
+  position: absolute;
+  top: -15px;
+  left: 20px;
+  padding: 4px 14px;
+  background: #171411;
+  border: 1px solid rgba(210, 171, 102, 0.52);
+  border-radius: 4px;
+  font-family: var(--v2-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--v2-gold);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+}
+
+.v2-speaker-badge[data-speaker="강석원"] {
+  color: #e09c72;
+  border-color: rgba(224, 156, 114, 0.5);
+}
+
+.v2-speaker-badge[data-speaker="사내"] {
+  color: #bcc9d8;
+  border-color: rgba(188, 201, 216, 0.46);
+}
+
+.v2-speaker-badge[data-speaker="정언각"] {
+  color: #e2bd78;
+  border-color: rgba(226, 189, 120, 0.56);
+}
+
+.v2-speaker-badge[data-speaker="윤서하"] {
+  color: #cbe0d2;
+  border-color: rgba(203, 224, 210, 0.48);
+}
+
+.v2-text {
+  font-family: var(--v2-serif);
+  font-size: 19.5px;
+  line-height: 1.78;
+  letter-spacing: -0.01em;
+  color: #f8f2e6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  margin-top: 2px;
+}
+
+.v2-dialogue-box.is-thought .v2-text {
+  color: #e6e3d8;
+  font-size: 18.5px;
+}
+
+/* Typewriter Character Reveal (Zero Layout Reflow Jitter) */
+.v2-ch {
+  opacity: 0;
+  transition: opacity 0.05s linear;
+}
+
+.v2-ch.is-shown {
+  opacity: 1;
+}
+
+.v2-dialogue-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  min-height: 16px;
+  font-size: 11.5px;
+  color: #9e917d;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.v2-dialogue-foot.is-ready {
+  opacity: 1;
+}
+
+.v2-next-arrow {
+  display: inline-block;
+  color: var(--v2-gold);
+  animation: v2-bob 1.1s ease-in-out infinite;
+}
+
+@keyframes v2-bob {
+  0%, 100% { transform: translateY(0); opacity: 0.7; }
+  50% { transform: translateY(2px); opacity: 1; }
+}
+
+/* Choice Panel */
+.v2-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2-choice-btn {
+  text-align: left;
+  width: 100%;
+  background: rgba(20, 17, 14, 0.94);
+  border: 1px solid rgba(206, 189, 158, 0.42);
+  border-radius: 6px;
+  padding: 14px 20px;
+  color: #f6efe0;
+  font-family: var(--v2-serif);
+  font-size: 17px;
+  line-height: 1.55;
+  word-break: keep-all;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.v2-choice-btn:hover {
+  border-color: var(--v2-gold);
+  background: rgba(44, 35, 25, 0.97);
+  transform: translateX(4px);
+}
+
+/* Inline Glossary Tooltip Terms */
+.v2-term {
+  color: #f0d49c;
+  border-bottom: 1px dotted rgba(210, 171, 102, 0.8);
+  cursor: help;
+  padding-bottom: 1px;
+}
+
+.v2-tooltip-card {
+  position: fixed;
+  z-index: 40;
+  max-width: 340px;
+  background: rgba(22, 18, 14, 0.98);
+  border: 1px solid var(--v2-gold);
+  border-radius: 5px;
+  padding: 10px 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78);
+  pointer-events: none;
+}
+
+.v2-tooltip-head {
+  font-family: var(--v2-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--v2-gold);
+  margin-bottom: 4px;
+}
+
+.v2-tooltip-body {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #ebe2d2;
+  word-break: keep-all;
+}
+
+/* Memory Bridge / End Overlay */
+.v2-bridge-card {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgba(10, 9, 8, 0.86);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.v2-bridge-inner {
+  width: min(560px, 100%);
+  background: rgba(24, 20, 16, 0.97);
+  border: 1px solid var(--v2-gold);
+  border-radius: 7px;
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+}
+
+.v2-bridge-title {
+  font-family: var(--v2-serif);
+  font-size: 22px;
+  margin: 0;
+  color: #f4ebd8;
+}
+
+.v2-bridge-desc {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--v2-dim);
+  word-break: keep-all;
+  margin: 0;
+}
+
+.v2-bridge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 6px;
+}

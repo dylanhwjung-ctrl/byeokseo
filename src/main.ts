@@ -78,6 +78,16 @@ async function startChapter1(): Promise<void> {
   }
 }
 
+async function startV2Game(): Promise<void> {
+  if (import.meta.env.DEV) markDev();
+  if (!hasWebGL2() || (import.meta.env.DEV && params.get('nowebgl') === '1')) {
+    showNoWebGL(app);
+    return;
+  }
+  const { mountV2Game } = await import('./game/v2/V2App');
+  mountV2Game(app);
+}
+
 if (import.meta.env.DEV && params.get('lab') === 'story') {
   markDev();
   startStory();
@@ -102,9 +112,18 @@ if (import.meta.env.DEV && params.get('lab') === 'story') {
 } else if (import.meta.env.DEV && params.get('lab') === 'memory') {
   const { runMemoryLab } = await import('./dev/labMemory');
   await runMemoryLab(app);
+} else if (import.meta.env.DEV && params.get('lab') === 'ch1') {
+  markDev();
+  const { mountMemoryPrototype } = await import('./game/memory/MemoryPrototypeView');
+  mountMemoryPrototype(app, { skipObservation: params.get('skip') === '1' });
+} else if (import.meta.env.DEV && params.get('lab') === 'lookdev') {
+  const { runLookdevLab } = await import('./dev/labLookdev');
+  await runLookdevLab(app);
 } else if (import.meta.env.DEV && params.get('lab') === 'onebit') {
   const { runOneBitLab } = await import('./dev/labOneBit');
   await runOneBitLab(app);
-} else {
+} else if (import.meta.env.DEV && (params.get('lab') === 'legacy' || params.has('autoplay'))) {
   await startChapter1();
+} else {
+  await startV2Game();
 }

@@ -1,0 +1,618 @@
+/* 제1장 3D 기억의 공간 서안 & 5막 기억 재현 고해상도 UI (360p 3D 캔버스 위 선명한 레이어) */
+
+.mem-root {
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  color: #f4ecdd;
+  font-family: "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, sans-serif;
+}
+
+.mem-root * {
+  box-sizing: border-box;
+}
+
+/* Top Command Strip */
+.mem-topbar {
+  position: fixed;
+  top: 14px;
+  left: 18px;
+  right: 216px;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.mem-top-left,
+.mem-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.mem-header-tag {
+  background: rgba(16, 13, 10, 0.86);
+  border: 1px solid rgba(210, 171, 102, 0.36);
+  border-left: 3px solid #d2ab66;
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 13.5px;
+  color: #f3ead8;
+  letter-spacing: 0.04em;
+}
+
+.mem-btn {
+  appearance: none;
+  border: 1px solid rgba(210, 189, 152, 0.34);
+  background: rgba(18, 15, 12, 0.88);
+  color: #e6dac4;
+  font-family: "Apple SD Gothic Neo", sans-serif;
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.mem-btn:hover:not(:disabled) {
+  border-color: #d2ab66;
+  background: rgba(38, 31, 23, 0.95);
+  color: #fff8eb;
+}
+
+.mem-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.mem-btn.is-primary {
+  border-color: #d8b26a;
+  background: linear-gradient(180deg, rgba(64, 48, 28, 0.95) 0%, rgba(40, 30, 18, 0.96) 100%);
+  color: #fdf4e2;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-weight: 700;
+  font-size: 13.5px;
+  padding: 7px 16px;
+  box-shadow: 0 0 22px rgba(216, 178, 106, 0.28);
+}
+
+.mem-btn.is-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(84, 62, 36, 0.98) 0%, rgba(54, 40, 22, 0.98) 100%);
+  box-shadow: 0 0 28px rgba(216, 178, 106, 0.45);
+}
+
+.mem-btn.is-alert {
+  border-color: rgba(214, 82, 66, 0.72);
+  color: #f7c2b9;
+}
+
+/* Projected 3D Desk Floating Labels (Overview Mode) */
+.mem-anchors {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mem-anchor-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  min-width: 148px;
+  max-width: 220px;
+  background: rgba(16, 14, 11, 0.88);
+  backdrop-filter: blur(5px);
+  border: 1px solid rgba(210, 189, 152, 0.36);
+  border-radius: 6px;
+  padding: 7px 12px;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+
+.mem-anchor-pill:hover {
+  border-color: #d8b26a;
+  background: rgba(30, 24, 18, 0.95);
+  transform: translate(-50%, -54%);
+}
+
+.mem-anchor-pill.is-filled {
+  border-color: rgba(210, 171, 102, 0.65);
+}
+
+.mem-anchor-pill.is-locked {
+  opacity: 0.68;
+  border-style: dashed;
+}
+
+.mem-anchor-pill.is-blamed {
+  border-color: #d64e3e;
+  box-shadow: 0 0 22px rgba(214, 78, 62, 0.45);
+}
+
+.mem-anchor-pill.is-hinted {
+  border-color: #f0cc7a;
+  box-shadow: 0 0 24px rgba(240, 204, 122, 0.5);
+}
+
+.mem-anchor-title {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f4ebd8;
+  letter-spacing: 0.03em;
+}
+
+.mem-anchor-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #bfb29b;
+  word-break: keep-all;
+}
+
+.mem-anchor-pill.is-filled .mem-anchor-sub {
+  color: #e8cfa0;
+}
+
+.mem-anchor-pill.is-blamed .mem-anchor-sub {
+  color: #f59c90;
+}
+
+/* Guide Toast Banner (Hint / Overview Instruction) */
+.mem-guide-banner {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(640px, calc(100vw - 40px));
+  background: rgba(16, 14, 11, 0.88);
+  border: 1px solid rgba(210, 171, 102, 0.34);
+  border-radius: 5px;
+  padding: 8px 16px;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #efe5d3;
+  text-align: center;
+  word-break: keep-all;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.mem-guide-banner.is-hint {
+  border-color: #e8c272;
+  color: #fae8be;
+}
+
+/* Focused Slip Question Panel (Right/Upper-Center when zoomed into a 3D slip) */
+.mem-focus-panel {
+  position: fixed;
+  top: 64px;
+  right: 22px;
+  z-index: 22;
+  width: min(460px, calc(100vw - 36px));
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  pointer-events: auto;
+  background: linear-gradient(180deg, rgba(18, 15, 12, 0.94) 0%, rgba(12, 11, 9, 0.97) 100%);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(210, 171, 102, 0.48);
+  border-radius: 7px;
+  padding: 18px 20px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mem-focus-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mem-focus-title {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #dfb872;
+  letter-spacing: 0.04em;
+}
+
+.mem-focus-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mem-focus-q {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 18px;
+  line-height: 1.55;
+  color: #f8f1e3;
+  word-break: keep-all;
+  margin: 0;
+}
+
+.mem-bundle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mem-bundle-slot {
+  flex: 1;
+  min-width: 130px;
+  min-height: 36px;
+  border: 1px dashed rgba(210, 189, 152, 0.35);
+  border-radius: 5px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  color: #9e917d;
+  background: rgba(255, 248, 232, 0.03);
+}
+
+.mem-bundle-slot.is-filled {
+  border-style: solid;
+  border-color: rgba(210, 171, 102, 0.6);
+  background: rgba(54, 42, 26, 0.45);
+  color: #f4e8d2;
+}
+
+.mem-bundle-remove {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #c7b59a;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.mem-feedback {
+  background: rgba(22, 26, 30, 0.85);
+  border-left: 3px solid #9db4a8;
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #e4e1d6;
+  word-break: keep-all;
+}
+
+.mem-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mem-opt-btn {
+  text-align: left;
+  width: 100%;
+  appearance: none;
+  background: rgba(28, 23, 18, 0.92);
+  border: 1px solid rgba(210, 189, 152, 0.38);
+  border-radius: 5px;
+  padding: 11px 14px;
+  color: #f5edd9;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: keep-all;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+
+.mem-opt-btn:hover {
+  border-color: #dfb872;
+  background: rgba(52, 41, 28, 0.96);
+  transform: translateX(3px);
+}
+
+.mem-opt-btn.is-selected {
+  border-color: #e6c278;
+  background: rgba(66, 50, 30, 0.96);
+}
+
+.mem-current-placed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(46, 36, 22, 0.55);
+  border: 1px solid rgba(210, 171, 102, 0.42);
+  border-radius: 5px;
+  font-size: 13px;
+  color: #edd7aa;
+}
+
+/* Bottom Persistent 5-Card Clue Tray */
+.mem-tray {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 21;
+  width: min(1040px, calc(100vw - 28px));
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.mem-card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(28, 24, 19, 0.94) 0%, rgba(18, 15, 12, 0.96) 100%);
+  border: 1px solid rgba(206, 189, 158, 0.34);
+  border-top: 2px solid rgba(210, 171, 102, 0.5);
+  border-radius: 6px;
+  padding: 10px 12px 9px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mem-card:hover {
+  transform: translateY(-4px);
+  border-color: #dfb872;
+}
+
+.mem-card.is-picked {
+  transform: translateY(-7px);
+  border-color: #f0ca7d;
+  background: linear-gradient(180deg, rgba(54, 42, 26, 0.96) 0%, rgba(28, 22, 15, 0.98) 100%);
+  box-shadow: 0 14px 30px rgba(210, 171, 102, 0.28);
+}
+
+.mem-card.is-hinted {
+  border-color: #f2cf7e;
+  box-shadow: 0 0 24px rgba(242, 207, 126, 0.45);
+}
+
+.mem-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.mem-card-title {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f6eedc;
+}
+
+.mem-card-zoom {
+  appearance: none;
+  border: 1px solid rgba(210, 189, 152, 0.28);
+  background: rgba(15, 12, 10, 0.72);
+  color: #cbbba0;
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.mem-card-zoom:hover {
+  border-color: #dfb872;
+  color: #fff6e5;
+}
+
+.mem-card-summary {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #bfb39d;
+  word-break: keep-all;
+}
+
+/* Modal Backdrop (Card Detail / Original Letter / Last Memory Comparison) */
+.mem-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgba(7, 8, 10, 0.84);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  pointer-events: auto;
+}
+
+.mem-modal {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, rgba(24, 20, 16, 0.98) 0%, rgba(16, 14, 11, 0.98) 100%);
+  border: 1px solid rgba(210, 171, 102, 0.56);
+  border-radius: 8px;
+  padding: 22px 24px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mem-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(210, 189, 152, 0.2);
+  padding-bottom: 10px;
+}
+
+.mem-modal-title {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: #f4ebd8;
+  margin: 0;
+}
+
+.mem-bullet-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #ede4d4;
+  word-break: keep-all;
+}
+
+.mem-letter-viewer-img {
+  width: 100%;
+  border-radius: 4px;
+  border: 1px solid rgba(210, 171, 102, 0.4);
+  display: block;
+}
+
+.mem-compare-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.mem-compare-img {
+  width: 100%;
+  border-radius: 5px;
+  border: 1px solid rgba(214, 78, 62, 0.65);
+  display: block;
+}
+
+.mem-clash-box {
+  background: rgba(58, 22, 18, 0.36);
+  border: 1px solid rgba(214, 78, 62, 0.45);
+  border-radius: 5px;
+  padding: 10px 12px;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #f7dbd4;
+  word-break: keep-all;
+}
+
+/* 5-Act Memory Replay Overlay */
+.mem-replay-hud {
+  position: fixed;
+  top: 16px;
+  left: 20px;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mem-act-pip {
+  background: rgba(15, 13, 11, 0.84);
+  border: 1px solid rgba(210, 189, 152, 0.28);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 12.5px;
+  color: #9e917d;
+}
+
+.mem-act-pip.is-active {
+  border-color: #dfb872;
+  color: #f8efdc;
+  background: rgba(42, 33, 22, 0.94);
+}
+
+.mem-act-pip.is-stop {
+  border-color: #d64e3e;
+  color: #ffd3cc;
+  background: rgba(74, 22, 18, 0.94);
+}
+
+.mem-fast-badge {
+  background: rgba(20, 18, 15, 0.85);
+  border: 1px solid rgba(210, 171, 102, 0.42);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  color: #e4c687;
+}
+
+.mem-replay-box {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 22;
+  width: min(680px, calc(100vw - 36px));
+  pointer-events: auto;
+  background: linear-gradient(180deg, rgba(16, 14, 12, 0.94) 0%, rgba(11, 10, 9, 0.97) 100%);
+  border: 1px solid rgba(210, 171, 102, 0.44);
+  border-radius: 7px;
+  padding: 18px 24px 14px;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.82);
+  cursor: pointer;
+}
+
+.mem-replay-box.is-clash {
+  border-color: rgba(220, 82, 66, 0.82);
+  border-left: 4px solid #d64e3e;
+}
+
+.mem-replay-label {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #dfb872;
+  margin-bottom: 6px;
+}
+
+.mem-replay-box.is-clash .mem-replay-label {
+  color: #f08476;
+}
+
+.mem-replay-text {
+  font-family: "AppleMyungjo", "Nanum Myeongjo", serif;
+  font-size: 18.5px;
+  line-height: 1.72;
+  color: #f7f0e2;
+  word-break: keep-all;
+}
+
+.mem-replay-foot {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #a69882;
+}
+
+.mem-stars {
+  color: #e8c272;
+  letter-spacing: 0.12em;
+  font-size: 15px;
+}
