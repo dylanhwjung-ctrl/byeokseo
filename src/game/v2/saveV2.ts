@@ -24,6 +24,7 @@ export interface V2SaveData {
 }
 
 export function describeSaveLocation(beatId: string): string {
+  if (beatId === '2_stealth_archive') return '제2장 서막 · 야간 문서방';
   if (beatId === '1_enter_memory') return '제1장 · 기억의 공간';
   if (beatId.startsWith('1_obs_')) return '제1장 · 사서 관찰';
   if (beatId === '1_return' || beatId === '1_8_out' || beatId === '1_end') return '제1장 · 솟을대문';

@@ -28,6 +28,11 @@ import {
   type MemoryDeskController,
 } from './sceneMemoryDesk';
 import {
+  createStealthScene,
+  type StealthSceneController,
+} from './sceneStealth';
+import { StealthSession } from './stealthOverlay';
+import {
   clearV2Save,
   describeSaveLocation,
   readV2Save,
@@ -152,8 +157,10 @@ export function mountV2Game(host: HTMLElement): () => void {
   let memoryDesk: MemoryDeskController | null = null;
   let replayStage: ReplayStageController | null = null;
   let memorySession: MemorySessionController | null = null;
+  let stealthScene: StealthSceneController | null = null;
+  let stealthSession: StealthSession | null = null;
 
-  let activeMode: '25d' | 'letter3d' | 'memoryDesk' | 'memoryReplay' = '25d';
+  let activeMode: '25d' | 'letter3d' | 'memoryDesk' | 'memoryReplay' | 'stealth3d' = '25d';
 
   let started = false;
   let currentBeatId = '0_title';
@@ -176,7 +183,11 @@ export function mountV2Game(host: HTMLElement): () => void {
   }
 
   function restoreAudioForBeat(beatId: string): void {
-    if (beatId === '1_enter_memory') {
+    if (beatId === '2_stealth_archive') {
+      audio.setAmbience('ch0Night');
+      audio.setMusicTrack('stealth');
+      audio.setTension(0.28);
+    } else if (beatId === '1_enter_memory') {
       audio.setAmbience('memoryDesk');
       audio.setMusicTrack('memoryDesk');
       audio.setTension(0.24);
@@ -307,9 +318,23 @@ export function mountV2Game(host: HTMLElement): () => void {
     return { desk: memoryDesk, replay: replayStage };
   }
 
+  function ensureStealthScene(): StealthSceneController {
+    if (!stealthScene) {
+      stealthScene = createStealthScene();
+      stealthScene.camera.aspect = viewWidth / viewHeight;
+      stealthScene.camera.updateProjectionMatrix();
+    }
+    return stealthScene;
+  }
+
   function disposeMemorySession(): void {
     memorySession?.dispose();
     memorySession = null;
+  }
+
+  function disposeStealthSession(): void {
+    stealthSession?.unmount();
+    stealthSession = null;
   }
 
   function showTooltip(entry: GlossaryEntry, anchor: DOMRect): void {
@@ -357,6 +382,7 @@ export function mountV2Game(host: HTMLElement): () => void {
     hideTooltip();
     stopTyping();
     disposeMemorySession();
+    disposeStealthSession();
     const beat = BEAT_MAP.get(beatId);
     if (!beat) return;
     currentBeatId = beatId;
@@ -443,6 +469,7 @@ export function mountV2Game(host: HTMLElement): () => void {
     audio.playSfx('uiClick');
     stopTyping();
     disposeMemorySession();
+    disposeStealthSession();
     started = false;
     activeMode = '25d';
     stage25d.setShot('0-S1', undefined, true);
@@ -506,6 +533,7 @@ export function mountV2Game(host: HTMLElement): () => void {
           <button type="button" class="v2-pill-btn" data-start="1_title">1장 사랑채부터</button>
           <button type="button" class="v2-pill-btn" data-start="1_obs_1a">편지 관찰 4컷부터</button>
           <button type="button" class="v2-pill-btn" data-start="1_enter_memory">기억의 공간부터</button>
+          <button type="button" class="v2-pill-btn" data-start="2_stealth_archive">2장 서막 · 야간 잠입</button>
         </div>
       `;
       if (canResume && existingSave) {
@@ -633,19 +661,38 @@ export function mountV2Game(host: HTMLElement): () => void {
       return;
     }
 
+    if (beat.kind === 'enterStealth') {
+      activeMode = 'stealth3d';
+      const stScene = ensureStealthScene();
+      stealthSession = new StealthSession({
+        audio,
+        scene: stScene,
+        onComplete: () => {
+          goToBeat(beat.nextAfterStealth, true);
+        },
+        onExit: () => {
+          goToBeat(beat.nextAfterStealth, true);
+        },
+      });
+      stealthSession.mount(uiLayer);
+      return;
+    }
+
     if (beat.kind === 'chapterEnd') {
       const overlay = document.createElement('div');
       overlay.className = 'v2-bridge-card';
       overlay.innerHTML = `
         <div class="v2-bridge-inner">
           <h2 class="v2-bridge-title">${beat.heading}</h2>
-          <p class="v2-bridge-desc">${beat.subtitle}</p>
+          <p class="v2-bridge-desc" style="white-space:pre-line;">${beat.subtitle}</p>
           <div class="v2-bridge-actions">
+            <button type="button" class="v2-start-btn" style="padding:9px 22px;font-size:14px;" data-act="stealth">제2장 서막 · 야간 문서방 잠입 ▶</button>
             <button type="button" class="v2-pill-btn" data-act="mem">기억의 공간 다시 해보기</button>
-            <button type="button" class="v2-start-btn" style="padding:9px 22px;font-size:14px;" data-act="again">0장부터 다시 플레이</button>
+            <button type="button" class="v2-pill-btn" data-act="again">0장부터 다시 플레이</button>
           </div>
         </div>
       `;
+      overlay.querySelector('[data-act="stealth"]')?.addEventListener('click', () => goToBeat('2_stealth_archive', true));
       overlay.querySelector('[data-act="mem"]')?.addEventListener('click', () => goToBeat('1_enter_memory', true));
       overlay.querySelector('[data-act="again"]')?.addEventListener('click', () => goToBeat('0_title', true));
       uiLayer.appendChild(overlay);
@@ -657,15 +704,21 @@ export function mountV2Game(host: HTMLElement): () => void {
     if (rect.width === 0 || rect.height === 0) return;
     pointerX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     pointerY = -(((ev.clientY - rect.top) / rect.height) * 2 - 1);
+    if (activeMode === 'stealth3d') {
+      stealthSession?.setPointerNdc(pointerX, pointerY);
+    }
   };
 
   const onCanvasClick = (ev: MouseEvent) => {
-    if (activeMode !== 'memoryDesk' || !memorySession) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
     const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -(((ev.clientY - rect.top) / rect.height) * 2 - 1);
-    memorySession.handleCanvasClick(ndcX, ndcY);
+    if (activeMode === 'memoryDesk' && memorySession) {
+      memorySession.handleCanvasClick(ndcX, ndcY);
+    } else if (activeMode === 'stealth3d' && stealthSession) {
+      stealthSession.handleCanvasClick(ndcX, ndcY);
+    }
   };
 
   const onKeyDown = (ev: KeyboardEvent) => {
@@ -681,6 +734,10 @@ export function mountV2Game(host: HTMLElement): () => void {
       if (memorySession.handleKeyDown(ev)) return;
     }
 
+    if (stealthSession && activeMode === 'stealth3d') {
+      if (stealthSession.handleKeyDown(ev)) return;
+    }
+
     if (ev.key === ' ' || ev.key === 'Enter') {
       if (!started) {
         ev.preventDefault();
@@ -693,6 +750,14 @@ export function mountV2Game(host: HTMLElement): () => void {
         advanceCurrent();
       }
     }
+  };
+
+  const onKeyUp = (ev: KeyboardEvent) => {
+    stealthSession?.handleKeyUp(ev);
+  };
+
+  const onWindowBlur = () => {
+    stealthSession?.clearKeys();
   };
 
   const resize = () => {
@@ -714,15 +779,26 @@ export function mountV2Game(host: HTMLElement): () => void {
       replayStage.camera.aspect = viewWidth / viewHeight;
       replayStage.camera.updateProjectionMatrix();
     }
+    if (stealthScene) {
+      stealthScene.camera.aspect = viewWidth / viewHeight;
+      stealthScene.camera.updateProjectionMatrix();
+    }
   };
 
   window.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('click', onCanvasClick);
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
   renderUI();
+
+  // Optional direct jump via `?stealth=1`
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('stealth') === '1') {
+    startFrom('2_stealth_archive', false);
+  }
 
   let lastTime = performance.now();
   const startTime = lastTime;
@@ -736,7 +812,11 @@ export function mountV2Game(host: HTMLElement): () => void {
     smoothPointerX += (pointerX - smoothPointerX) * (1 - Math.exp(-dt * 4));
     smoothPointerY += (pointerY - smoothPointerY) * (1 - Math.exp(-dt * 4));
 
-    if (activeMode === 'memoryDesk' && memoryDesk) {
+    if (activeMode === 'stealth3d' && stealthScene && stealthSession) {
+      const fx = stealthSession.update(dt, elapsed, viewWidth, viewHeight);
+      pipeline.setEffects({ fade: 0, flash: 0, clash: fx.clash, pregraded: false });
+      pipeline.render(renderer, stealthScene.scene, stealthScene.camera);
+    } else if (activeMode === 'memoryDesk' && memoryDesk) {
       memoryDesk.update(dt, elapsed, smoothPointerX, smoothPointerY);
       pipeline.setEffects({ fade: 0, flash: 0, clash: 0, pregraded: false });
       pipeline.render(renderer, memoryDesk.scene, memoryDesk.camera);
@@ -761,16 +841,20 @@ export function mountV2Game(host: HTMLElement): () => void {
     cancelAnimationFrame(rafId);
     stopTyping();
     disposeMemorySession();
-    ro.disconnect();
+    disposeStealthSession();
     window.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('click', onCanvasClick);
     window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onWindowBlur);
+    ro.disconnect();
     if (clueToastTimer !== null) window.clearTimeout(clueToastTimer);
     hideTooltip();
     stage25d.dispose();
     ch1Letter3d?.dispose();
     memoryDesk?.dispose();
     replayStage?.dispose();
+    stealthScene?.dispose();
     pipeline.dispose();
     audio.dispose();
     renderer.dispose();

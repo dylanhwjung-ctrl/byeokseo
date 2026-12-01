@@ -1,0 +1,694 @@
+/* 제2장 서막 — 야간 의금부 문서방 (조선 먹·한지·주홍 낙관 UI, 현대식 블러·원형링·둥근필 전면 배제) */
+
+.stl-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  font-family: 'Noto Serif KR', Georgia, serif;
+  color: #e8dcc6;
+}
+
+/* 전통 사주쌍변(이중 먹선) 목패 기본 질감 */
+.stl-plaque {
+  background: rgba(16, 13, 10, 0.92);
+  border: 1px solid #7d6646;
+  box-shadow:
+    inset 0 0 0 3px #120f0c,
+    inset 0 0 0 4px rgba(164, 136, 94, 0.28),
+    0 8px 22px rgba(0, 0, 0, 0.68);
+  border-radius: 2px;
+}
+
+/* 상단 좌측 목표 목패 */
+.stl-obj-box {
+  position: absolute;
+  top: 52px;
+  left: 20px;
+  padding: 13px 18px 11px;
+}
+
+.stl-obj-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stl-obj-main {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #efe3cc;
+  margin: 0;
+  line-height: 1.2;
+}
+
+/* 주홍 낙관 도장 (경계) */
+.stl-seal-stamp {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1.5px solid #b83d30;
+  color: #e66a5c;
+  background: rgba(138, 32, 24, 0.22);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border-radius: 1px;
+}
+
+.stl-pips-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #a89b86;
+}
+
+.stl-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stl-pip.is-done {
+  color: #e3d5bc;
+}
+
+.stl-pip-box {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #8a7352;
+  display: inline-block;
+  background: transparent;
+}
+
+.stl-pip.is-done .stl-pip-box {
+  background: #a8382c;
+  border-color: #c95548;
+}
+
+/* 빈 목궤 은신 시 뚜껑 틈새 시야 비네팅 (순수 목판·먹 테두리) */
+.stl-chest-peek {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 26;
+  box-shadow: inset 0 0 110px rgba(4, 3, 2, 0.92);
+}
+
+.stl-chest-slat {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14vh;
+  background: linear-gradient(180deg, rgba(10, 7, 5, 0.96), rgba(14, 10, 7, 0.86));
+  border-color: rgba(112, 86, 54, 0.45);
+}
+
+.stl-chest-slat-top {
+  top: 0;
+  border-bottom: 2px solid rgba(112, 86, 54, 0.45);
+}
+
+.stl-chest-slat-bot {
+  bottom: 0;
+  border-top: 2px solid rgba(112, 86, 54, 0.45);
+}
+
+.stl-chest-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  background: rgba(16, 12, 9, 0.92);
+  border: 1px solid #9c7e52;
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #efe2c8;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72);
+}
+
+/* 추격 배너 (주홍 인주 목패 + 타들어가는 심지선) */
+.stl-evasion-banner {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 240px;
+  padding: 10px 24px 12px;
+  background: rgba(34, 12, 10, 0.94);
+  border: 1px solid #b54032;
+  box-shadow:
+    inset 0 0 0 3px #1c0908,
+    0 10px 28px rgba(0, 0, 0, 0.78);
+  border-radius: 2px;
+  text-align: center;
+  z-index: 32;
+}
+
+.stl-evasion-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f5dcd6;
+}
+
+.stl-evasion-sec {
+  font-variant-numeric: tabular-nums;
+  color: #e87a68;
+  font-size: 22px;
+}
+
+.stl-wick-track {
+  position: relative;
+  height: 3px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.stl-wick-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8c291f, #e88e48 88%, #fff1c2 100%);
+  transition: width 60ms linear;
+}
+
+/* 나졸 짧은 외침 (자막 띠) */
+.stl-callout {
+  position: absolute;
+  top: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 20px;
+  background: rgba(14, 12, 10, 0.9);
+  border-top: 1px solid rgba(176, 146, 98, 0.45);
+  border-bottom: 1px solid rgba(176, 146, 98, 0.45);
+  font-size: 16px;
+  font-weight: 700;
+  color: #f0e4ce;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  z-index: 30;
+}
+
+/* 하단 조작 목패 (3개 고정, 차분한 먹·황동 톤) */
+.stl-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 28;
+}
+
+.stl-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  background: rgba(16, 13, 10, 0.92);
+  border: 1px solid #6b573d;
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #d6cab6;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.62);
+}
+
+.stl-tag-btn.is-shadow {
+  background: rgba(18, 28, 36, 0.94);
+  border-color: #6b8da6;
+  color: #cfe0ec;
+}
+
+.stl-tag-btn.is-dark {
+  background: rgba(11, 16, 24, 0.96);
+  border-color: #5a7792;
+  color: #bfd4e6;
+}
+
+.stl-tag-btn.is-crouch {
+  border-color: #8a7f6d;
+  color: #e6dcc8;
+}
+
+.stl-tag-btn.is-ready {
+  border-color: #a88856;
+  color: #f2e2c4;
+}
+
+.stl-tag-btn.is-cool {
+  opacity: 0.52;
+}
+
+.stl-tag-btn.is-warn {
+  background: rgba(82, 22, 18, 0.94);
+  border-color: #c44a3c;
+  color: #ffdcd6;
+}
+
+.stl-key-mark {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid rgba(204, 178, 132, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e8d5b0;
+}
+
+/* 월드 투영 나졸 경계 마커 */
+.stl-guard-marker {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.stl-guard-sym {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  color: #dfb062;
+}
+
+.stl-guard-sym.is-alert {
+  color: #d64636;
+  font-size: 34px;
+}
+
+.stl-guard-bar {
+  width: 44px;
+  height: 4px;
+  background: rgba(12, 10, 8, 0.92);
+  border: 1px solid rgba(196, 170, 126, 0.45);
+}
+
+.stl-guard-bar > i {
+  display: block;
+  height: 100%;
+  background: #d99b44;
+  transition: width 60ms linear;
+}
+
+.stl-guard-bar.is-alert > i {
+  background: #c83e2e;
+}
+
+/* 월드 투영 상호작용 + 인월드 자물쇠 진행 바 (3D 위에 자연스럽게!) */
+.stl-prompt {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  min-width: 148px;
+  padding: 9px 16px;
+  background: rgba(18, 14, 10, 0.94);
+  border: 1px solid #b89660;
+  box-shadow:
+    inset 0 0 0 2px #14100c,
+    0 8px 22px rgba(0, 0, 0, 0.76);
+  border-radius: 2px;
+  color: #f4e6cc;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 16px;
+  font-weight: 700;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.stl-prompt:hover {
+  background: rgba(34, 26, 16, 0.96);
+}
+
+.stl-prompt-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.stl-lock-bar {
+  position: relative;
+  height: 6px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(184, 150, 96, 0.45);
+}
+
+.stl-lock-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #9a7438, #e6be72);
+  transition: width 40ms linear;
+}
+
+.stl-lock-notch {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: #14100c;
+}
+
+/* ================= 조선 사극 발각 대면 컷신 (초간결 2글자 낙관 선택 + 타들어가는 심지) ================= */
+.stl-cine {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  z-index: 38;
+  background: #060608;
+  overflow: hidden;
+  animation: stlCineFade 180ms ease-out both;
+}
+
+@keyframes stlCineFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.stl-cine-img {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+  object-fit: cover;
+  filter: contrast(1.06) saturate(0.84);
+  animation: stlSnapCut 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes stlSnapCut {
+  0% { transform: scale(1.1); filter: brightness(1.15) contrast(1.08); }
+  100% { transform: scale(1.02); filter: contrast(1.06) saturate(0.84); }
+}
+
+.stl-cine-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 44% 48%, rgba(6, 6, 8, 0.02) 32%, rgba(5, 5, 7, 0.82) 100%);
+  pointer-events: none;
+}
+
+.stl-bar-top,
+.stl-bar-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #060505;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px;
+}
+
+.stl-bar-top {
+  top: 0;
+  height: 8vh;
+  min-height: 40px;
+}
+
+.stl-bar-bot {
+  bottom: 0;
+  height: 12vh;
+  min-height: 68px;
+}
+
+/* 타들어가는 초롱 심지선 (하단 레터박스 경계 바로 위) */
+.stl-cine-wick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.stl-cine-wick > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #8c281e, #d97a38 92%, #fff2c6 100%);
+  box-shadow: 0 0 10px rgba(240, 152, 72, 0.85);
+}
+
+.stl-cine-line {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f3e8d5;
+  margin: 0;
+  text-align: center;
+}
+
+/* 조선 목패·주홍 낙관 중앙 대사 선택지 3개 (시선 분산 최소화) */
+.stl-seals-col {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  transform: translate(-50%, -50%);
+  width: min(440px, 86vw);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.stl-seal-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 20px 12px 14px;
+  background: rgba(16, 13, 10, 0.88);
+  border: 1px solid #8a724d;
+  box-shadow:
+    inset 0 0 0 2px #120e0b,
+    0 8px 22px rgba(0, 0, 0, 0.76);
+  border-radius: 2px;
+  color: #f4e8d2;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.stl-seal-choice:hover {
+  transform: translateY(-2px);
+  background: rgba(38, 28, 18, 0.96);
+  border-color: #c9a468;
+}
+
+.stl-seal-choice.is-flee {
+  border-color: #9e3d32;
+}
+
+.stl-seal-choice.is-flee:hover {
+  background: rgba(62, 20, 16, 0.94);
+  border-color: #d65c4e;
+}
+
+.stl-seal-choice.is-dim {
+  opacity: 0.62;
+}
+
+.stl-seal-num {
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid #b53d30;
+  background: rgba(154, 42, 30, 0.28);
+  color: #f2d2c9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+  flex-shrink: 0;
+}
+
+.stl-seal-choice.is-flee .stl-seal-num {
+  background: rgba(168, 42, 30, 0.55);
+  border-color: #de6152;
+  color: #fff2ee;
+}
+
+/* ================= 조선 한지·목판 모달 (브리핑 · 기록 열람 · 발각 · 탈출) ================= */
+.stl-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 6, 5, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  pointer-events: auto;
+  z-index: 40;
+}
+
+.stl-modal-card {
+  width: min(500px, 92vw);
+  background: #14110e;
+  border: 1px solid #8a714c;
+  box-shadow:
+    inset 0 0 0 4px #110e0b,
+    inset 0 0 0 5px rgba(176, 146, 98, 0.3),
+    0 20px 54px rgba(0, 0, 0, 0.84);
+  border-radius: 2px;
+  padding: 28px 30px;
+  color: #efe3cc;
+}
+
+.stl-modal-card.is-paper {
+  background: #e9dcc2;
+  border-color: #7c623d;
+  box-shadow:
+    inset 0 0 0 4px #dfd0b2,
+    inset 0 0 0 5px rgba(108, 84, 52, 0.35),
+    0 20px 54px rgba(0, 0, 0, 0.84);
+  color: #211a12;
+}
+
+.stl-modal-card.is-caught {
+  border-color: #a83c30;
+}
+
+.stl-modal-eyebrow {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #b8945e;
+  margin-bottom: 6px;
+}
+
+.stl-modal-card.is-paper .stl-modal-eyebrow {
+  color: #785932;
+}
+
+.stl-modal-card.is-paper.is-decoy {
+  background: #e1d6c0;
+  border-color: #6e604b;
+}
+
+.stl-modal-card.is-paper.is-decoy .stl-modal-eyebrow {
+  color: #665846;
+}
+
+.stl-modal-card.is-caught .stl-modal-eyebrow {
+  color: #d66052;
+}
+
+.stl-modal-title {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 0 0 12px 0;
+  line-height: 1.35;
+}
+
+.stl-modal-body {
+  font-size: 16px;
+  line-height: 1.7;
+  white-space: pre-line;
+  margin: 0 0 16px 0;
+  color: #d6cab4;
+}
+
+.stl-modal-card.is-paper .stl-modal-body {
+  color: #241b12;
+  padding: 14px 16px;
+  background: rgba(110, 82, 46, 0.08);
+  border-left: 3px solid #7d5b34;
+}
+
+.stl-modal-note {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  padding: 9px 12px;
+  border-top: 1px solid rgba(140, 112, 72, 0.35);
+  color: #4f3d28;
+  margin-bottom: 18px;
+}
+
+.stl-modal-card:not(.is-paper) .stl-modal-note {
+  color: #c2b6a2;
+  border-top-color: rgba(176, 146, 98, 0.25);
+}
+
+.stl-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 22px;
+}
+
+.stl-key-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(164, 136, 94, 0.28);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.stl-modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.stl-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 2px;
+  border: 1px solid #b8945e;
+  background: #3a2b18;
+  color: #f7ebd4;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stl-btn-primary:hover {
+  background: #4f3a20;
+}
+
+.stl-btn-ghost {
+  padding: 11px 16px;
+  border-radius: 2px;
+  border: 1px solid rgba(176, 152, 118, 0.38);
+  background: transparent;
+  color: #d6cab4;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stl-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+}

@@ -15,7 +15,8 @@ export type MusicTrack =
   | 'ch1Morning'
   | 'ch1Investigate'
   | 'ch1Ending'
-  | 'memoryDesk';
+  | 'memoryDesk'
+  | 'stealth';
 
 export type VoiceProfileId = 'kang' | 'man' | 'jeong' | 'seoha' | 'seohaThought' | 'narrator';
 
@@ -47,7 +48,24 @@ export type V2SfxId =
   | 'paperClose'
   | 'bundleMatch'
   | 'stampSeal'
-  | 'nudgeSoft';
+  | 'nudgeSoft'
+  | 'footstepWood'
+  | 'footstepSoft'
+  | 'pebbleToss'
+  | 'guardHmm'
+  | 'guardAlert'
+  | 'stealthClear'
+  | 'creakBoard'
+  | 'lockClick'
+  | 'lockFail'
+  | 'lockOpen'
+  | 'guardShout'
+  | 'heartbeat'
+  | 'evasionClear'
+  | 'doorSlide'
+  | 'lanternSnuff'
+  | 'flintRelight'
+  | 'chestHide';
 
 interface VoiceSpec {
   readonly baseHz: number;
@@ -272,6 +290,22 @@ const MUSIC_SCORES: Record<Exclude<MusicTrack, 'silence'>, MusicSequence> = {
     drum: [0.18, 0, 0, 0, 0, 0, 0, 0, 0.16, 0, 0, 0, 0, 0, 0, 0],
     leadStyle: 'bell',
     musicGain: 0.7,
+  },
+
+  // 제2장 서막 야간 문서방 잠입: 숨죽인 거문고 저현 펄스 + 심장박동 북 + 드문 해금 긴장음
+  stealth: {
+    stepMs: 360,
+    bass: [38, null, null, 38, null, null, 41, null, 36, null, null, 38, null, 40, null, null],
+    harp: [null, null, 57, null, null, 62, null, null, null, null, 56, null, null, 60, null, null],
+    lead: [
+      null, null, null, null,
+      [69, 3], null, null, null,
+      null, null, null, null,
+      [68, 2], null, [67, 2], null,
+    ],
+    drum: [0.42, 0, 0, 0.22, 0, 0, 0, 0, 0.45, 0, 0, 0.24, 0, 0, 0.18, 0],
+    leadStyle: 'haegeum',
+    musicGain: 0.74,
   },
 };
 
@@ -1065,6 +1099,82 @@ export class V2AudioEngine {
       // Quiet low wooden double-knock for partial/unrelated bundle feedback
       this.playTone({ freqStart: 230, freqEnd: 150, dur: 0.08, gain: 0.15, type: 'triangle' });
       this.playTone({ freqStart: 195, freqEnd: 130, dur: 0.09, gain: 0.13, type: 'triangle', delay: 0.09 });
+    } else if (id === 'footstepWood') {
+      // Crisp wooden maru plank step
+      this.playTone({ freqStart: 122, freqEnd: 56, dur: 0.075, gain: 0.14, type: 'triangle' });
+      this.playNoiseBurst({ dur: 0.055, freqStart: 880, freqEnd: 420, q: 1.5, gain: 0.08 });
+    } else if (id === 'footstepSoft') {
+      // Muted crouched step
+      this.playNoiseBurst({ dur: 0.045, freqStart: 640, freqEnd: 320, q: 1.8, gain: 0.045 });
+    } else if (id === 'pebbleToss') {
+      // Small pebble clack & bounce on wooden floor
+      this.playTone({ freqStart: 1480, freqEnd: 980, dur: 0.045, gain: 0.16, type: 'triangle' });
+      this.playNoiseBurst({ dur: 0.05, freqStart: 2200, freqEnd: 1200, q: 2.0, gain: 0.14 });
+      this.playTone({ freqStart: 1260, freqEnd: 880, dur: 0.038, gain: 0.09, type: 'triangle', delay: 0.11 });
+    } else if (id === 'guardHmm') {
+      // Low questioning guard murmur + lantern chain clink
+      this.playTone({ freqStart: 145, freqEnd: 192, dur: 0.16, gain: 0.17, type: 'sawtooth' });
+      this.playTone({ freqStart: 1620, freqEnd: 1420, dur: 0.07, gain: 0.05, type: 'sine', delay: 0.04 });
+    } else if (id === 'guardAlert') {
+      // Sharp Joseon dramatic alert strike
+      this.playTone({ freqStart: 130, freqEnd: 52, dur: 0.34, gain: 0.28, type: 'triangle' });
+      this.playTone({ freqStart: 440, freqEnd: 392, dur: 0.24, gain: 0.15, type: 'sawtooth' });
+      this.playNoiseBurst({ dur: 0.18, freqStart: 1100, freqEnd: 400, q: 1.2, gain: 0.18 });
+    } else if (id === 'stealthClear') {
+      // Relieved resonant gayageum triad (D4 -> A4 -> D5)
+      this.playTone({ freqStart: 293.66, freqEnd: 292, dur: 0.45, gain: 0.13, type: 'triangle' });
+      this.playTone({ freqStart: 440.0, freqEnd: 438, dur: 0.5, gain: 0.13, type: 'triangle', delay: 0.12 });
+      this.playTone({ freqStart: 587.33, freqEnd: 585, dur: 0.72, gain: 0.15, type: 'sine', delay: 0.26 });
+    } else if (id === 'creakBoard') {
+      // Dry wooden plank groan + snap
+      this.playTone({ freqStart: 220, freqEnd: 340, dur: 0.24, gain: 0.16, type: 'sawtooth' });
+      this.playTone({ freqStart: 330, freqEnd: 185, dur: 0.22, gain: 0.12, type: 'triangle', delay: 0.16 });
+      this.playNoiseBurst({ dur: 0.26, freqStart: 700, freqEnd: 1250, q: 3.2, gain: 0.11 });
+    } else if (id === 'lockClick') {
+      // Crisp metallic brass pin set
+      this.playTone({ freqStart: 1920, freqEnd: 1580, dur: 0.055, gain: 0.14, type: 'sine' });
+      this.playNoiseBurst({ dur: 0.04, freqStart: 2800, freqEnd: 1800, q: 2.2, gain: 0.1 });
+    } else if (id === 'lockFail') {
+      // Loud jarring metallic slip clank
+      this.playTone({ freqStart: 620, freqEnd: 280, dur: 0.14, gain: 0.22, type: 'sawtooth' });
+      this.playTone({ freqStart: 1440, freqEnd: 920, dur: 0.1, gain: 0.15, type: 'triangle', delay: 0.03 });
+      this.playNoiseBurst({ dur: 0.12, freqStart: 2000, freqEnd: 850, q: 1.4, gain: 0.18 });
+    } else if (id === 'lockOpen') {
+      // Heavy brass butterfly clasp sliding open
+      this.playTone({ freqStart: 480, freqEnd: 740, dur: 0.12, gain: 0.14, type: 'triangle' });
+      this.playTone({ freqStart: 1320, freqEnd: 1280, dur: 0.26, gain: 0.12, type: 'sine', delay: 0.08 });
+      this.playNoiseBurst({ dur: 0.18, freqStart: 1200, freqEnd: 650, q: 1.8, gain: 0.12, delay: 0.05 });
+    } else if (id === 'guardShout') {
+      // Urgent guard callout
+      this.playTone({ freqStart: 175, freqEnd: 245, dur: 0.18, gain: 0.22, type: 'sawtooth' });
+      this.playTone({ freqStart: 230, freqEnd: 165, dur: 0.18, gain: 0.16, type: 'sawtooth', delay: 0.16 });
+    } else if (id === 'heartbeat') {
+      // Deep tense lub-dub thump
+      this.playTone({ freqStart: 78, freqEnd: 42, dur: 0.14, gain: 0.22, type: 'sine' });
+      this.playTone({ freqStart: 68, freqEnd: 38, dur: 0.16, gain: 0.16, type: 'sine', delay: 0.17 });
+    } else if (id === 'evasionClear') {
+      // Relieved low bamboo-flute / bell exhale
+      this.playTone({ freqStart: 392, freqEnd: 440, dur: 0.42, gain: 0.12, type: 'sine' });
+      this.playTone({ freqStart: 587.3, freqEnd: 584, dur: 0.55, gain: 0.11, type: 'triangle', delay: 0.15 });
+    } else if (id === 'doorSlide') {
+      // Dry Joseon changhoji wooden sliding-door rail glide + gentle frame stop
+      this.playNoiseBurst({ dur: 0.34, freqStart: 520, freqEnd: 340, q: 1.8, gain: 0.14 });
+      this.playTone({ freqStart: 185, freqEnd: 138, dur: 0.24, gain: 0.08, type: 'triangle' });
+      this.playTone({ freqStart: 130, freqEnd: 68, dur: 0.09, gain: 0.13, type: 'triangle', delay: 0.28 });
+    } else if (id === 'lanternSnuff') {
+      // Soft breath puff extinguishing a wall horongbul oil wick
+      this.playNoiseBurst({ dur: 0.22, freqStart: 1400, freqEnd: 480, q: 1.3, gain: 0.16 });
+      this.playTone({ freqStart: 320, freqEnd: 110, dur: 0.14, gain: 0.05, type: 'sine', delay: 0.05 });
+    } else if (id === 'flintRelight') {
+      // Two sharp flint-on-steel spark ticks followed by soft flame catch whoosh
+      this.playTone({ freqStart: 2800, freqEnd: 1650, dur: 0.032, gain: 0.12, type: 'triangle' });
+      this.playTone({ freqStart: 3100, freqEnd: 1800, dur: 0.032, gain: 0.13, type: 'triangle', delay: 0.14 });
+      this.playNoiseBurst({ dur: 0.24, freqStart: 420, freqEnd: 980, q: 1.2, gain: 0.14, delay: 0.22 });
+    } else if (id === 'chestHide') {
+      // Heavy hollow wooden chest lid creak + muted latch thud
+      this.playTone({ freqStart: 240, freqEnd: 310, dur: 0.18, gain: 0.1, type: 'sawtooth' });
+      this.playNoiseBurst({ dur: 0.18, freqStart: 560, freqEnd: 320, q: 2.0, gain: 0.1 });
+      this.playTone({ freqStart: 115, freqEnd: 52, dur: 0.16, gain: 0.18, type: 'triangle', delay: 0.18 });
     } else if (id === 'clashFreeze') {
       if (this.droneGain && this.windGain && this.musicBus) {
         const now = this.ctx.currentTime;

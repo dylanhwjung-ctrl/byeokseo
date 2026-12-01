@@ -177,6 +177,11 @@ export type StoryBeat =
     }
   | {
       readonly id: string;
+      readonly kind: 'enterStealth';
+      readonly nextAfterStealth: string;
+    }
+  | {
+      readonly id: string;
       readonly kind: 'chapterEnd';
       readonly heading: string;
       readonly subtitle: string;
@@ -884,7 +889,12 @@ export const STORY_BEATS: readonly StoryBeat[] = [
     id: '1_end',
     kind: 'chapterEnd',
     heading: '제1장 끝',
-    subtitle: '내일 과천으로 내려가 오경수와 그 문하를 직접 확인해야 한다.',
+    subtitle: '내일 과천으로 내려가 오경수와 그 문하를 직접 확인해야 한다.\n출발 전날 밤, 의금부 문서방에서 을사년 기록을 미리 훑어보고 갈 수도 있다.',
+  },
+  {
+    id: '2_stealth_archive',
+    kind: 'enterStealth',
+    nextAfterStealth: '1_end',
   },
 ];
 
