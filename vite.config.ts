@@ -17,5 +17,8 @@ export default defineConfig(({ mode }) => {
       },
     };
   }
-  return { build: { assetsInlineLimit: 100_000_000 } };
+  return {
+    base: './',
+    build: { assetsInlineLimit: 100_000_000 },
+  };
 });
