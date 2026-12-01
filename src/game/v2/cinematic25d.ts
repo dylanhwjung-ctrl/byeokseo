@@ -10,11 +10,12 @@
  *   5) 백자 찻잔 위 피어오르는 반투명 김 파티클 + 실내 3D 먼지 패럴랙스
  */
 import * as THREE from 'three';
-import type { Ch0ShotId, Ch1ShotId, ExpressionId } from './storyData';
+import type { Ch0ShotId, Ch1ShotId, Ch2ShotId, ExpressionId } from './storyData';
 
 export type Cutscene25dShotId =
   | Ch0ShotId
-  | Exclude<Ch1ShotId, '1-O1' | '1-O2' | '1-O3' | '1-O4'>;
+  | Exclude<Ch1ShotId, '1-O1' | '1-O2' | '1-O3' | '1-O4'>
+  | Ch2ShotId;
 
 interface Point2D {
   readonly x: number; // normalized plane coords: -0.5..+0.5
@@ -329,6 +330,48 @@ const SHOT_CONFIGS: Record<Cutscene25dShotId, Shot25dConfig> = {
     duration: 12,
     dustColor: 0xf4f0e4,
     dustOpacity: 0.22,
+    transition: 'cut',
+  },
+
+  // === Chapter 2 Prologue Bridge ===
+  '2-S1-desk': {
+    image: 'ch2_archive_dusk.jpg',
+    startZoom: 1.0,
+    endZoom: 1.05,
+    startPanX: -0.01,
+    endPanX: 0.015,
+    startPanY: 0.0,
+    endPanY: 0.01,
+    duration: 16,
+    dustColor: 0xf0d5a8,
+    dustOpacity: 0.34,
+    transition: 'cut',
+  },
+  '2-S1-close': {
+    image: 'ch2_archive_dusk.jpg',
+    startZoom: 1.05,
+    endZoom: 1.14,
+    startPanX: 0.005,
+    endPanX: 0.01,
+    startPanY: 0.015,
+    endPanY: 0.045,
+    duration: 14,
+    dustColor: 0xf0d5a8,
+    dustOpacity: 0.36,
+    transition: 'glide',
+  },
+  '2-S2-eaves': {
+    image: 'ch2_archive_night.jpg',
+    startZoom: 1.0,
+    endZoom: 1.08,
+    startPanX: -0.02,
+    endPanX: 0.025,
+    startPanY: 0.0,
+    endPanY: 0.015,
+    duration: 14,
+    lamps: [{ pos: { x: 0.3, y: 0.12 }, color: 0xffb357, size: 0.36, strength: 0.42 }],
+    dustColor: 0xb8cde4,
+    dustOpacity: 0.28,
     transition: 'cut',
   },
 };

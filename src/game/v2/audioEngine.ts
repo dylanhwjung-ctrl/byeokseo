@@ -18,7 +18,7 @@ export type MusicTrack =
   | 'memoryDesk'
   | 'stealth';
 
-export type VoiceProfileId = 'kang' | 'man' | 'jeong' | 'seoha' | 'seohaThought' | 'narrator';
+export type VoiceProfileId = 'kang' | 'man' | 'jeong' | 'clerk' | 'seoha' | 'seohaThought' | 'narrator';
 
 export type V2SfxId =
   | 'dogBark'
@@ -117,6 +117,18 @@ const VOICE_SPECS: Record<VoiceProfileId, VoiceSpec> = {
     oscType: 'sawtooth',
     charMs: 43,
   },
+  // 의금부 문서방 서리: 피곤하지만 차분하고 실무적인 중년 저음
+  clerk: {
+    baseHz: 158,
+    rangeHz: 30,
+    f1: 520,
+    f2: 1200,
+    q: 2.3,
+    dur: 0.06,
+    gain: 0.36,
+    oscType: 'triangle',
+    charMs: 41,
+  },
   // 윤서하(대화): 맑고 단정한 젊은 관원의 목소리
   seoha: {
     baseHz: 244,
@@ -161,6 +173,7 @@ export function resolveVoiceProfile(speaker?: string, isThought = false): VoiceP
   if (speaker === '강석원') return 'kang';
   if (speaker === '사내') return 'man';
   if (speaker === '정언각') return 'jeong';
+  if (speaker === '서리') return 'clerk';
   if (speaker === '윤서하') return isThought ? 'seohaThought' : 'seoha';
   return 'narrator';
 }

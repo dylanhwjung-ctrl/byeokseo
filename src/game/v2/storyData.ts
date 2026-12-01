@@ -49,6 +49,8 @@ export type Ch1ShotId =
   | '1-S6'
   | '1-S7';
 
+export type Ch2ShotId = '2-S1-desk' | '2-S1-close' | '2-S2-eaves';
+
 export interface GlossaryEntry {
   readonly term: string;
   readonly aliases: readonly string[];
@@ -130,7 +132,7 @@ export type StoryBeat =
       readonly id: string;
       readonly kind: 'title';
       readonly scene: 'ch0' | 'ch1';
-      readonly shot: Ch0ShotId | Ch1ShotId;
+      readonly shot: Ch0ShotId | Ch1ShotId | Ch2ShotId;
       readonly expression?: ExpressionId;
       readonly lines: readonly string[];
       readonly ambience?: AmbienceMode;
@@ -143,7 +145,7 @@ export type StoryBeat =
       readonly id: string;
       readonly kind: 'line';
       readonly scene: 'ch0' | 'ch1';
-      readonly shot: Ch0ShotId | Ch1ShotId;
+      readonly shot: Ch0ShotId | Ch1ShotId | Ch2ShotId;
       readonly expression?: ExpressionId;
       readonly speaker?: string;
       readonly isThought?: boolean;
@@ -161,7 +163,7 @@ export type StoryBeat =
       readonly id: string;
       readonly kind: 'choice';
       readonly scene: 'ch0' | 'ch1';
-      readonly shot: Ch0ShotId | Ch1ShotId;
+      readonly shot: Ch0ShotId | Ch1ShotId | Ch2ShotId;
       readonly expression?: ExpressionId;
       readonly prompt: string;
       readonly options: readonly {
@@ -889,7 +891,171 @@ export const STORY_BEATS: readonly StoryBeat[] = [
     id: '1_end',
     kind: 'chapterEnd',
     heading: '제1장 끝',
-    subtitle: '내일 과천으로 내려가 오경수와 그 문하를 직접 확인해야 한다.\n출발 전날 밤, 의금부 문서방에서 을사년 기록을 미리 훑어보고 갈 수도 있다.',
+    subtitle: '내일 과천으로 내려가 오경수와 그 문하를 직접 확인해야 한다.\n출발 전, 의금부 문서방에서 을사년 기록부터 먼저 훑어보고 갈 생각이다.',
+  },
+
+  // ================= [2장 서막 브리지] 해질녘 문서방 앞 → 자정 잠입 결심 =================
+  {
+    id: '2_bridge_title',
+    kind: 'title',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    lines: ['제2장 서막', '9월 15일 해질녘 · 의금부 문서방'],
+    ambience: 'ch1Morning',
+    music: 'ch1Investigate',
+    tension: 0.14,
+    next: '2_b1_1',
+  },
+  {
+    id: '2_b1_1',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '윤서하',
+    text: '김 서리, 퇴근 준비 중이셨습니까?\n잠깐만 훑어볼 게 있어서 들렀습니다.',
+    sfx: 'footstepWood',
+    next: '2_b1_2',
+  },
+  {
+    id: '2_b1_2',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '서리',
+    text: '도사 나리셨군요. 마침 문 잠그려던 참이었습니다.\n무슨 문서 찾으십니까?',
+    sfx: 'paperRustle',
+    next: '2_b1_3',
+  },
+  {
+    id: '2_b1_3',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '윤서하',
+    text: '재작년 을사년에 관직을 내려놓은 분들 기록이랑,\n그해 가을 초시 방목 좀 잠깐 볼 수 있을까요.',
+    next: '2_b1_4',
+  },
+  {
+    id: '2_b1_4',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-close',
+    speaker: '서리',
+    text: '…잠깐만요. 을사년 기록 말씀이십니까?\n죄송하지만 그건 오늘부터 그냥 못 꺼내 드립니다.',
+    sfx: 'cabinetClose',
+    tension: 0.3,
+    next: '2_b1_5',
+  },
+  {
+    id: '2_b1_5',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-close',
+    speaker: '윤서하',
+    text: '아, 정식 사건은 아닙니다.\n예전 문건 대조할 게 있어서 금방 보고 돌려드릴 텐데…',
+    next: '2_b1_6',
+  },
+  {
+    id: '2_b1_6',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-close',
+    speaker: '서리',
+    text: '저라고 괜히 막겠습니까.\n어제부터 위쪽 공기가 영 살벌해서, 지시가 내려왔습니다.',
+    next: '2_b1_7',
+  },
+  {
+    id: '2_b1_7',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-close',
+    speaker: '서리',
+    text: '을사년 관련 기록을 보려면 열람 대장에 성함과 사유를 적고,\n당상 결재까지 받아 오셔야 합니다.',
+    next: '2_b1_8',
+  },
+  {
+    id: '2_b1_8',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '윤서하',
+    isThought: true,
+    text: '…대장에 내 이름과 을사년 낙향자를 적는 순간,\n내일 아침이면 윗선 귀에 바로 들어간다.',
+    tension: 0.44,
+    next: '2_b1_9',
+  },
+  {
+    id: '2_b1_9',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '윤서하',
+    isThought: true,
+    text: '정 부제학 영감 말씀대로 정식 절차를 밟으면,\n사실을 가려 보기도 전에 옥사부터 열릴 거야.',
+    next: '2_b1_10',
+  },
+  {
+    id: '2_b1_10',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '윤서하',
+    text: '…알겠습니다. 번거롭게 해 드렸네요.\n규정이 그렇다면 어쩔 수 없죠.',
+    next: '2_b1_11',
+  },
+  {
+    id: '2_b1_11',
+    kind: 'line',
+    scene: 'ch1',
+    shot: '2-S1-desk',
+    speaker: '서리',
+    text: '별말씀을요. 요즘 야간 순찰 나졸들도 신경이 잔뜩 곤두서 있습니다.\n도사 나리도 얼른 들어가 쉬십시오.',
+    sfx: 'lockClick',
+    next: '2_b2_title',
+  },
+  {
+    id: '2_b2_title',
+    kind: 'title',
+    scene: 'ch0',
+    shot: '2-S2-eaves',
+    lines: ['그날 밤 자정', '의금부 문서방 처마 밑'],
+    ambience: 'ch0Night',
+    music: 'stealth',
+    tension: 0.34,
+    sfx: 'gateCreak',
+    next: '2_b2_1',
+  },
+  {
+    id: '2_b2_1',
+    kind: 'line',
+    scene: 'ch0',
+    shot: '2-S2-eaves',
+    speaker: '윤서하',
+    isThought: true,
+    text: '내일 새벽 과천으로 내려가야 한다.\n오경수 선생의 제자가 누구인지도 모른 채 빈손으로 갈 수는 없어.',
+    next: '2_b2_2',
+  },
+  {
+    id: '2_b2_2',
+    kind: 'line',
+    scene: 'ch0',
+    shot: '2-S2-eaves',
+    speaker: '윤서하',
+    isThought: true,
+    text: '창호지 너머로 나졸들의 초롱불이 지나가고 있군.\n들키면 변명도 통하지 않는다.',
+    sfx: 'footstepWood',
+    next: '2_b2_3',
+  },
+  {
+    id: '2_b2_3',
+    kind: 'line',
+    scene: 'ch0',
+    shot: '2-S2-eaves',
+    speaker: '윤서하',
+    isThought: true,
+    text: '을사년 기록만 조용히 확인하고,\n흔적 없이 빠져나온다.',
+    tension: 0.48,
+    next: '2_stealth_archive',
   },
   {
     id: '2_stealth_archive',

@@ -236,6 +236,11 @@
   border-color: rgba(226, 189, 120, 0.56);
 }
 
+.v2-speaker-badge[data-speaker="서리"] {
+  color: #d6c29f;
+  border-color: rgba(214, 194, 159, 0.48);
+}
+
 .v2-speaker-badge[data-speaker="윤서하"] {
   color: #cbe0d2;
   border-color: rgba(203, 224, 210, 0.48);

@@ -183,10 +183,14 @@ export function mountV2Game(host: HTMLElement): () => void {
   }
 
   function restoreAudioForBeat(beatId: string): void {
-    if (beatId === '2_stealth_archive') {
+    if (beatId === '2_stealth_archive' || beatId.startsWith('2_b2_')) {
       audio.setAmbience('ch0Night');
       audio.setMusicTrack('stealth');
-      audio.setTension(0.28);
+      audio.setTension(0.32);
+    } else if (beatId === '2_bridge_title' || beatId.startsWith('2_b1_')) {
+      audio.setAmbience('ch1Morning');
+      audio.setMusicTrack('ch1Investigate');
+      audio.setTension(0.24);
     } else if (beatId === '1_enter_memory') {
       audio.setAmbience('memoryDesk');
       audio.setMusicTrack('memoryDesk');
@@ -533,7 +537,7 @@ export function mountV2Game(host: HTMLElement): () => void {
           <button type="button" class="v2-pill-btn" data-start="1_title">1장 사랑채부터</button>
           <button type="button" class="v2-pill-btn" data-start="1_obs_1a">편지 관찰 4컷부터</button>
           <button type="button" class="v2-pill-btn" data-start="1_enter_memory">기억의 공간부터</button>
-          <button type="button" class="v2-pill-btn" data-start="2_stealth_archive">2장 서막 · 야간 잠입</button>
+          <button type="button" class="v2-pill-btn" data-start="2_bridge_title">2장 서막 · 야간 잠입</button>
         </div>
       `;
       if (canResume && existingSave) {
@@ -686,13 +690,13 @@ export function mountV2Game(host: HTMLElement): () => void {
           <h2 class="v2-bridge-title">${beat.heading}</h2>
           <p class="v2-bridge-desc" style="white-space:pre-line;">${beat.subtitle}</p>
           <div class="v2-bridge-actions">
-            <button type="button" class="v2-start-btn" style="padding:9px 22px;font-size:14px;" data-act="stealth">제2장 서막 · 야간 문서방 잠입 ▶</button>
+            <button type="button" class="v2-start-btn" style="padding:9px 22px;font-size:14px;" data-act="stealth">제2장 서막으로 ▶</button>
             <button type="button" class="v2-pill-btn" data-act="mem">기억의 공간 다시 해보기</button>
             <button type="button" class="v2-pill-btn" data-act="again">0장부터 다시 플레이</button>
           </div>
         </div>
       `;
-      overlay.querySelector('[data-act="stealth"]')?.addEventListener('click', () => goToBeat('2_stealth_archive', true));
+      overlay.querySelector('[data-act="stealth"]')?.addEventListener('click', () => goToBeat('2_bridge_title', true));
       overlay.querySelector('[data-act="mem"]')?.addEventListener('click', () => goToBeat('1_enter_memory', true));
       overlay.querySelector('[data-act="again"]')?.addEventListener('click', () => goToBeat('0_title', true));
       uiLayer.appendChild(overlay);
